@@ -1,8 +1,10 @@
-// PDFs: orçamento para o cliente (com a sua marca) e ficha de custo do cálculo (uso interno).
+// PDFs: orçamento para o cliente (com a sua marca), comprovante da venda presencial (bobina de 80 mm)
+// e ficha de custo do cálculo (uso interno).
 import { carregarJsPDF } from './files.js'
 import { fmtBRL, fmtData, fmtPct, fmtHoras, fmtMarkup, fmtTelefone, hojeISO, n0, numeroDoc } from './format.js'
 import { subtotalItens, totalOrcamento, validadeOrcamento, valorParcela, valorPix } from './negocio.js'
 import { taxasDoCanal, temFaixas, unidadesNaMesa } from './pricing.js'
+import { codigoVenda, estornosDe, horaVenda, nomeCliente, rotuloPagamento, trocoDe } from './vendas.js'
 
 const ACENTO = [200, 68, 12]
 const TINTA = [24, 30, 34]
@@ -240,6 +242,152 @@ export async function pdfOrcamento(orc, cfg, imagens = {}) {
   }
 
   rodapes(doc, `${neg.nome || 'Orçamento'} · Orçamento ${numeroDoc(orc.numero)}`)
+  return doc.output('blob')
+}
+
+const VERMELHO = [184, 50, 42]
+
+/** Comprovante da venda presencial: bobina de 80 mm com altura sob medida. Não é documento fiscal. */
+export async function pdfComprovante(v, cfg, imagens = {}) {
+  const jsPDF = await carregarJsPDF()
+  const W = 80
+  const M = 5
+  const L = W - 2 * M
+  const C = W / 2
+  const neg = cfg.negocio || {}
+
+  const desenhar = (doc) => {
+    let y = M
+    const tracejado = () => {
+      doc.setDrawColor(...CINZA)
+      doc.setLineWidth(0.25)
+      doc.setLineDashPattern([1, 0.8], 0)
+      doc.line(M, y, W - M, y)
+      doc.setLineDashPattern([], 0)
+    }
+    const par = (rot, val, { negrito = false, tam = 8.5, cor = TINTA } = {}) => {
+      doc.setFont('helvetica', negrito ? 'bold' : 'normal')
+      doc.setFontSize(tam)
+      doc.setTextColor(...cor)
+      const linhas = doc.splitTextToSize(rot, L - 27)
+      doc.text(linhas, M, y)
+      doc.text(val, W - M, y, { align: 'right' })
+      y += linhas.length * tam * 0.42 + 1.5
+    }
+
+    const logo = neg.usarLogo !== false && neg.logoId ? imagens[neg.logoId] : null
+    if (logo && caberImagem(doc, logo, M, y, L, 16, 'center')) y += 19
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(11)
+    doc.setTextColor(...TINTA)
+    const nome = doc.splitTextToSize(neg.nome || 'Seu negócio', L)
+    y += 3.5
+    doc.text(nome, C, y, { align: 'center' })
+    y += (nome.length - 1) * 4.6 + 3.6
+    const cont = contatos(neg)
+    if (cont.length) {
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(7.2)
+      doc.setTextColor(...CINZA)
+      const ls = doc.splitTextToSize(cont.join('  ·  '), L)
+      doc.text(ls, C, y, { align: 'center' })
+      y += ls.length * 3.1 + 1.5
+    }
+    tracejado()
+    y += 5
+
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(7.5)
+    doc.setTextColor(...ACENTO)
+    doc.text('COMPROVANTE DE VENDA', C, y, { align: 'center', charSpace: 0.5 })
+    y += 5
+    doc.setFontSize(12)
+    doc.setTextColor(...TINTA)
+    doc.text(`Nº ${codigoVenda(v)}`, C, y, { align: 'center' })
+    y += 4.6
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8)
+    doc.setTextColor(...CINZA)
+    doc.text(`${fmtData(v.data)}${horaVenda(v) ? ` às ${horaVenda(v)}` : ''}`, C, y, { align: 'center' })
+    y += 3.8
+    if (v.local) {
+      const ls = doc.splitTextToSize(v.local, L)
+      doc.text(ls, C, y, { align: 'center' })
+      y += ls.length * 3.6
+    }
+    if (v.cancelada) {
+      y += 1.5
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(9)
+      doc.setTextColor(...VERMELHO)
+      doc.text(v.cancelamento?.tipo === 'engano' ? 'VENDA CANCELADA' : 'VENDA DEVOLVIDA', C, y, { align: 'center', charSpace: 0.4 })
+      y += 4.2
+    }
+    y += 1.6
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8.5)
+    doc.setTextColor(...TINTA)
+    const cli = doc.splitTextToSize(`Cliente: ${nomeCliente(v)}`, L)
+    doc.text(cli, M, y)
+    y += cli.length * 3.8 + 1.4
+    tracejado()
+    y += 4.6
+
+    for (const it of v.itens || []) {
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(8.5)
+      doc.setTextColor(...TINTA)
+      const ls = doc.splitTextToSize(it.nome || 'Item', L)
+      doc.text(ls, M, y)
+      y += ls.length * 3.7
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(8)
+      doc.setTextColor(...CINZA)
+      doc.text(`${it.quantidade} x ${fmtBRL(n0(it.precoUnitario))}${it.sku ? `   ${it.sku}` : ''}`, M, y)
+      doc.setTextColor(...TINTA)
+      doc.text(fmtBRL(n0(it.quantidade) * n0(it.precoUnitario)), W - M, y, { align: 'right' })
+      y += 5
+    }
+    y -= 1
+    tracejado()
+    y += 4.6
+    par('Subtotal', fmtBRL(subtotalItens(v.itens)))
+    if (n0(v.desconto) > 0) par('Desconto', `- ${fmtBRL(n0(v.desconto))}`)
+    y += 1
+    par('TOTAL', fmtBRL(n0(v.total)), { negrito: true, tam: 11.5 })
+    y += 1.2
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(7)
+    doc.setTextColor(...CINZA)
+    doc.text('PAGAMENTO', M, y, { charSpace: 0.4 })
+    y += 4
+    for (const p of v.pagamentos || []) {
+      par(rotuloPagamento(p), fmtBRL(n0(p.valor)))
+      if (p.meio === 'Dinheiro' && Number.isFinite(p.recebido) && p.recebido > n0(p.valor)) par('Recebido em dinheiro', fmtBRL(p.recebido), { cor: CINZA, tam: 8 })
+    }
+    const troco = n0(v.troco) || trocoDe(v.pagamentos)
+    if (troco > 0) par('Troco', fmtBRL(troco), { negrito: true })
+    if (v.cancelada) for (const e of estornosDe(v)) par(`Devolvido (${e.meio})`, `- ${fmtBRL(n0(e.valor))}`, { cor: VERMELHO, tam: 8 })
+    if (v.notaFiscal?.emitida) par('Nota fiscal', v.notaFiscal.numero ? `nº ${v.notaFiscal.numero}` : 'emitida', { tam: 8 })
+    y += 0.6
+    tracejado()
+    y += 5
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(9)
+    doc.setTextColor(...TINTA)
+    doc.text('Obrigado pela preferência!', C, y, { align: 'center' })
+    y += 4.2
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(6.8)
+    doc.setTextColor(...CINZA)
+    doc.text('Este comprovante não é documento fiscal.', C, y, { align: 'center' })
+    return y + M
+  }
+
+  const altura = Math.max(100, Math.ceil(desenhar(new jsPDF({ unit: 'mm', format: [W, 1000] }))))
+  const doc = new jsPDF({ unit: 'mm', format: [W, altura] })
+  desenhar(doc)
+  doc.setProperties({ title: `Comprovante ${codigoVenda(v)}` })
   return doc.output('blob')
 }
 

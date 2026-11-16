@@ -2,6 +2,7 @@
 import { carregarXLSX } from './files.js'
 import { fmtData, n0, numeroDoc } from './format.js'
 import { recebidoPedido, rotuloEtapa, saldoPedido, statusOrcamento, totalOrcamento, etapaVisivel } from './negocio.js'
+import { codigoVenda, nomeCliente, resumoPagamentos, situacaoVenda, vendaValida } from './vendas.js'
 
 const r2 = (v) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : null)
 
@@ -50,8 +51,10 @@ export async function xlsxClientesPedidos(dados) {
   const clientes = Object.values(dados.clientes)
   const pedidos = Object.values(dados.pedidos).sort((a, b) => n0(a.numero) - n0(b.numero))
   const orcamentos = Object.values(dados.orcamentos).sort((a, b) => n0(a.numero) - n0(b.numero))
+  const vendas = Object.values(dados.vendas || {}).sort((a, b) => n0(a.numero) - n0(b.numero))
   const linhasClientes = clientes.map((c) => {
     const ps = pedidos.filter((p) => p.clienteId === c.id && !p.cancelado)
+    const vs = vendas.filter((v) => v.clienteId === c.id && vendaValida(v))
     return {
       Nome: c.nome,
       WhatsApp: c.whatsapp || '',
@@ -59,9 +62,22 @@ export async function xlsxClientesPedidos(dados) {
       Observação: c.observacao || '',
       Situação: c.arquivado ? 'Arquivado' : 'Ativo',
       Pedidos: ps.length,
-      'Total comprado': r2(ps.reduce((s, p) => s + n0(p.total), 0)),
+      'Compras presenciais': vs.length,
+      'Total comprado': r2(ps.reduce((s, p) => s + n0(p.total), 0) + vs.reduce((s, v) => s + n0(v.total), 0)),
     }
   })
+  const linhasVendas = vendas.map((v) => ({
+    Venda: codigoVenda(v),
+    Data: fmtData(v.data),
+    Cliente: nomeCliente(v),
+    Itens: (v.itens || []).map((it) => `${it.quantidade}x ${it.nome}`).join('; '),
+    Desconto: r2(n0(v.desconto)),
+    Total: r2(n0(v.total)),
+    Pagamento: resumoPagamentos(v.pagamentos),
+    'Nota fiscal': v.notaFiscal?.emitida ? `Emitida${v.notaFiscal.numero ? ` nº ${v.notaFiscal.numero}` : ''}` : 'Sem nota',
+    Local: v.local || '',
+    Situação: situacaoVenda(v).rotulo,
+  }))
   const linhasPedidos = pedidos.map((p) => ({
     Pedido: numeroDoc(p.numero),
     Cliente: p.clienteNome || '',
@@ -90,6 +106,7 @@ export async function xlsxClientesPedidos(dados) {
   return livro([
     ['Clientes', linhasClientes],
     ['Pedidos', linhasPedidos],
+    ['Vendas presenciais', linhasVendas],
     ['Recebimentos', linhasRec],
     ['Orçamentos', linhasOrc],
   ])

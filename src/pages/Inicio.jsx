@@ -48,6 +48,9 @@ export default function Inicio({ ir }) {
           <p>Custos salvos viram preço, o preço vira orçamento e o orçamento aprovado vira pedido.</p>
         </div>
         <div className="actions">
+          <Btn icone="sacola" onClick={() => ir('vendas', { novo: true })}>
+            Venda presencial
+          </Btn>
           <Btn icone="orcamento" onClick={() => ir('orcamentos', { novo: true })}>
             Novo orçamento
           </Btn>

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useStore, useToast } from '../store.jsx'
-import { Btn, Field, Secao } from '../components/ui.jsx'
+import { Aviso, Btn, Field, Secao } from '../components/ui.jsx'
 import ImportarMateriais, { baixarModeloMateriais } from '../components/ImportarMateriais.jsx'
 import { baixarArquivo } from '../lib/files.js'
 import { fmtBRL, fmtNum, fmtPct, hojeISO, plural } from '../lib/format.js'
@@ -23,7 +23,7 @@ export default function Planilhas({ params }) {
   const { dados, ctx } = useStore()
   const toast = useToast()
   const hoje = hojeISO()
-  const [periodo, setPeriodo] = useState('mes')
+  const [periodo, setPeriodo] = useState(PERIODOS.some((p) => p.valor === params?.periodo) ? params.periodo : 'mes')
   const [de, setDe] = useState(`${hoje.slice(0, 8)}01`)
   const [ate, setAte] = useState(hoje)
   const [ocupado, setOcupado] = useState('')
@@ -68,7 +68,10 @@ export default function Planilhas({ params }) {
         </div>
       </div>
 
-      <Secao titulo="Financeiro" descricao="Vendas, recebimentos, o que falta receber e lucro estimado do período.">
+      <Secao titulo="Financeiro" descricao="Pedidos e vendas presenciais, o caixa por dia e por forma de pagamento, o que falta receber e o lucro estimado do período.">
+        <Aviso tipo="accent" icone="planilha">
+          Para a contabilidade no fim do mês: escolha <strong>Mês passado</strong> e baixe a planilha. Ela traz o caixa por dia e por forma de pagamento, as vendas presenciais com e sem nota fiscal e os cancelamentos.
+        </Aviso>
         <div className="chip-row" role="group" aria-label="Período">
           {PERIODOS.map((p) => (
             <button key={p.valor} type="button" className="chip" aria-pressed={periodo === p.valor} onClick={() => setPeriodo(p.valor)}>
@@ -88,7 +91,7 @@ export default function Planilhas({ params }) {
         )}
         <p className="small muted">Período: {rotuloIntervalo(intervalo)}</p>
         <div className="stats">
-          <Kpi rotulo="Vendido" valor={fmtBRL(t.vendido)} nota={plural(t.pedidos, 'pedido', 'pedidos')} />
+          <Kpi rotulo="Vendido" valor={fmtBRL(t.vendido)} nota={`${plural(t.pedidos, 'pedido', 'pedidos')} · ${plural(t.presenciais, 'venda presencial', 'vendas presenciais')}`} />
           <Kpi rotulo="Recebido" valor={fmtBRL(t.liquido)} nota={t.devolvido > 0 ? `já sem as devoluções (${fmtBRL(t.devolvido)})` : 'entradas no período'} />
           <Kpi rotulo="A receber hoje" valor={fmtBRL(t.aReceberHoje)} nota={plural(fin.aReceber.length, 'pedido em aberto', 'pedidos em aberto')} />
           <Kpi rotulo="Lucro estimado" valor={fmtBRL(t.lucro)} nota={t.margem === null ? 'sem custo calculado' : `margem ${fmtPct(t.margem)}`} />
@@ -99,7 +102,7 @@ export default function Planilhas({ params }) {
           </Btn>
         </div>
         <p className="tiny muted">
-          Abas: Resumo com totais por mês, Movimentações (entradas e devoluções pela data do pagamento), Pedidos, Itens vendidos, A receber, Cancelados, Orçamentos e Custos fixos. Vendas contam pela data do pedido.
+          Abas: Resumo (com totais por mês, por forma de pagamento e com e sem nota), Movimentações (cada entrada e devolução pela data do pagamento), Caixa por dia, Pedidos, Vendas presenciais, Cancelados, Itens vendidos, A receber, Orçamentos e Custos fixos. Vendas contam pela data do pedido ou da venda presencial.
         </p>
       </Secao>
 
@@ -148,7 +151,7 @@ export default function Planilhas({ params }) {
         <div className="planilha-item">
           <div>
             <div className="strong">Clientes, pedidos e orçamentos</div>
-            <div className="small muted">Clientes com total comprado, pedidos, recebimentos e orçamentos de todo o período.</div>
+            <div className="small muted">Clientes com total comprado, pedidos, vendas presenciais, recebimentos e orçamentos de todo o período.</div>
           </div>
           <Btn icone="baixar" aria-label="Baixar clientes, pedidos e orçamentos" disabled={!!ocupado} onClick={() => baixar('cli', () => xlsxClientesPedidos(dados), `clientes-e-pedidos-${hoje}.xlsx`)}>
             {ocupado === 'cli' ? 'Gerando…' : 'Baixar .xlsx'}

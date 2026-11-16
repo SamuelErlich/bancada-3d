@@ -11,6 +11,7 @@ import Calculadora from './pages/Calculadora.jsx'
 import Catalogo from './pages/Catalogo.jsx'
 import Orcamentos from './pages/Orcamentos.jsx'
 import Pedidos from './pages/Pedidos.jsx'
+import VendaPresencial from './pages/VendaPresencial.jsx'
 import Clientes from './pages/Clientes.jsx'
 import ImagensIA from './pages/ImagensIA.jsx'
 import Negocio from './pages/Negocio.jsx'
@@ -29,6 +30,7 @@ const PAGINAS = {
   imagens: { titulo: 'Imagens com IA', icone: 'ia', C: ImagensIA },
   orcamentos: { titulo: 'Orçamentos', icone: 'orcamento', C: Orcamentos },
   pedidos: { titulo: 'Pedidos', icone: 'pedido', C: Pedidos },
+  vendas: { titulo: 'Venda presencial', icone: 'sacola', C: VendaPresencial },
   clientes: { titulo: 'Clientes', icone: 'clientes', C: Clientes },
   planilhas: { titulo: 'Planilhas', icone: 'planilha', C: Planilhas },
   negocio: { titulo: 'Meu negócio', icone: 'negocio', C: Negocio },
@@ -39,7 +41,7 @@ const PAGINAS = {
 const GRUPOS = [
   { rotulo: null, itens: ['inicio'] },
   { rotulo: 'Produção', itens: ['meu-qg', 'calculos', 'catalogo', 'imagens'] },
-  { rotulo: 'Vendas', itens: ['orcamentos', 'pedidos', 'clientes'] },
+  { rotulo: 'Vendas', itens: ['orcamentos', 'pedidos', 'vendas', 'clientes'] },
   { rotulo: 'Gestão', itens: ['planilhas'] },
   { rotulo: 'Ajustes', itens: ['negocio', 'conta', 'ajuda'] },
 ]

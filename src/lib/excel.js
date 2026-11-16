@@ -56,8 +56,9 @@ function larguraTexto(v, tipo) {
  * linhas: arrays na ordem das colunas (datas em ISO ou timestamp; pct em fração: 0,25 = 25%).
  * antes / depois: linhas soltas acima e abaixo da tabela; cada item é um valor ou { v, tipo }.
  * total: índices das colunas somadas numa linha "Total" (SUBTOTAL: respeita o filtro do Excel).
+ * soltasAlargam: false = os textos soltos (título e notas) não alargam as colunas; eles transbordam para o lado.
  */
-export function montarAba(XLSX, { colunas, linhas = [], antes = [], depois = [], filtro = true, total = null }) {
+export function montarAba(XLSX, { colunas, linhas = [], antes = [], depois = [], filtro = true, total = null, soltasAlargam = true }) {
   const aoa = []
   const formatos = []
   const tipos = []
@@ -140,7 +141,7 @@ export function montarAba(XLSX, { colunas, linhas = [], antes = [], depois = [],
       if (r === cab) return
       // textos soltos longos (título da aba, notas) transbordam para o lado e não alargam a coluna
       const t = larguraTexto(l[c], tipos[r]?.[c])
-      w = Math.max(w, r < cab || r > fim ? Math.min(t, 46) : t)
+      w = Math.max(w, r < cab || r > fim ? (soltasAlargam ? Math.min(t, 46) : 0) : t)
     })
     cols.push({ wch: Math.min(60, Math.max(8, w)) })
   }

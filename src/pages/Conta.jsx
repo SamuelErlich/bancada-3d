@@ -35,6 +35,7 @@ export default function Conta({ aparencia, setAparencia }) {
     clientes: Object.keys(dados.clientes).length,
     orcamentos: Object.keys(dados.orcamentos).length,
     pedidos: Object.keys(dados.pedidos).length,
+    vendas: Object.keys(dados.vendas).length,
     imagens: Object.keys(dados.midias).length,
   }
 
@@ -147,6 +148,10 @@ export default function Conta({ aparencia, setAparencia }) {
             <span className="label">Pedidos</span>
             <span className="v">{contagem.pedidos}</span>
           </div>
+          <div className="stat-card stat">
+            <span className="label">Vendas presenciais</span>
+            <span className="v">{contagem.vendas}</span>
+          </div>
         </div>
         <div className="actions">
           <Btn variante="primary" icone="baixar" onClick={exportar} disabled={!!ocupado}>
@@ -164,7 +169,7 @@ export default function Conta({ aparencia, setAparencia }) {
       </Secao>
 
       {temExemplos && (
-        <Secao titulo="Dados de exemplo" descricao="Impressoras, materiais, produtos, clientes, orçamentos e pedidos marcados como exemplo.">
+        <Secao titulo="Dados de exemplo" descricao="Impressoras, materiais, produtos, clientes, orçamentos, pedidos e vendas presenciais marcados como exemplo.">
           <div>
             <Btn
               icone="lixo"
@@ -222,7 +227,7 @@ export default function Conta({ aparencia, setAparencia }) {
       )}
 
       <Secao titulo="Zona de perigo">
-        <p className="small muted">Apaga cálculos, cadastros, clientes, orçamentos, pedidos e imagens. Exporte um backup antes.</p>
+        <p className="small muted">Apaga cálculos, cadastros, clientes, orçamentos, pedidos, vendas presenciais e imagens. Exporte um backup antes.</p>
         <div>
           <Btn variante="danger" icone="lixo" onClick={() => setApagar(true)}>
             Apagar todos os dados

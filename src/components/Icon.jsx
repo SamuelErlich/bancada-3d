@@ -48,6 +48,9 @@ const P = {
   cancelar: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8',
   sku: 'M4 6v12M7 6v12M10 6v12M14 6v12M16 6v12M20 6v12',
   pix: 'M12 3l3.5 3.5-3.5 3.5L8.5 6.5zM12 14l3.5 3.5L12 21l-3.5-3.5zM3 12l3.5-3.5L10 12l-3.5 3.5zM14 12l3.5-3.5L21 12l-3.5 3.5z',
+  sacola: 'M5 8h14l-1.2 12.5H6.2zM9 10.5V7a3 3 0 0 1 6 0v3.5',
+  cartao: 'M3 6h18v12H3zM3 10h18M6.5 14.5h4',
+  recibo: 'M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21zM9 8h6M9 12h6M9 16h3',
 }
 
 export default function Icon({ nome, tamanho = 18, cor, titulo, preenchido = false, className }) {

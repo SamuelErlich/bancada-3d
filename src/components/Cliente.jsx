@@ -67,7 +67,7 @@ export function ModalCliente({ aberto, onFechar, inicial, onSalvo, nomeInicial }
 }
 
 /** Escolhe um cliente do cadastro ou digita um novo. Retorna { clienteId, clienteNome, clienteContato }. */
-export function SeletorCliente({ valor, onMuda, erro, permitirLivre = true, rotulo = 'Cliente' }) {
+export function SeletorCliente({ valor, onMuda, erro, permitirLivre = true, rotulo = 'Cliente', vazio = 'Escolha o cliente', semCliente }) {
   const { dados } = useStore()
   const [modal, setModal] = useState(false)
   const ativos = Object.values(dados.clientes)
@@ -80,9 +80,10 @@ export function SeletorCliente({ valor, onMuda, erro, permitirLivre = true, rotu
         rotulo={rotulo}
         valor={modo}
         erro={erro}
-        vazio="Escolha o cliente"
+        vazio={vazio}
         onMuda={(v) => {
           if (v === '__novo__') return setModal(true)
+          if (v === '' && semCliente) return onMuda({ clienteId: null, clienteNome: '', clienteContato: '', livre: false })
           if (v === '__livre__') return onMuda({ clienteId: null, clienteNome: '', clienteContato: '', livre: true })
           const c = dados.clientes[v]
           if (c) onMuda({ clienteId: c.id, clienteNome: c.nome, clienteContato: c.whatsapp || c.email || '', livre: false })

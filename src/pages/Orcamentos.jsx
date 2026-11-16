@@ -554,18 +554,25 @@ function VerOrcamento({ id, ir }) {
 
 // ---------- Lista ----------
 
+const NUMERACAO = {
+  orcamento: { chave: 'proximoOrcamento', titulo: 'Numeração dos orçamentos', campo: 'Próximo número de orçamento' },
+  pedido: { chave: 'proximoPedido', titulo: 'Numeração dos pedidos', campo: 'Próximo número de pedido' },
+  venda: { chave: 'proximoVenda', titulo: 'Numeração das vendas presenciais', campo: 'Próximo número de venda presencial' },
+}
+
 function ModalNumeracao({ aberto, onFechar, tipo }) {
   const { dados, api } = useStore()
   const toast = useToast()
-  const chave = tipo === 'pedido' ? 'proximoPedido' : 'proximoOrcamento'
-  const atual = dados.config.numeracao[chave]
+  const info = NUMERACAO[tipo] || NUMERACAO.orcamento
+  const chave = info.chave
+  const atual = Math.max(1, Math.floor(dados.config.numeracao[chave] || 1))
   const [valor, setValor] = useState(atual)
   const valido = Number.isInteger(valor) && valor >= atual && valor <= 999999
   return (
     <Modal
       aberto={aberto}
       onFechar={onFechar}
-      titulo={tipo === 'pedido' ? 'Numeração dos pedidos' : 'Numeração dos orçamentos'}
+      titulo={info.titulo}
       subtitulo="Use para continuar a sequência que você já tinha. A mudança vale só para os próximos; a sequência só avança."
       rodape={
         <>
@@ -585,7 +592,7 @@ function ModalNumeracao({ aberto, onFechar, tipo }) {
       }
     >
       <Numero
-        rotulo={tipo === 'pedido' ? 'Próximo número de pedido' : 'Próximo número de orçamento'}
+        rotulo={info.campo}
         valor={valor}
         onMuda={(v) => setValor(Number.isFinite(v) ? Math.floor(v) : v)}
         casas={0}

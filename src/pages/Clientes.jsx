@@ -5,17 +5,25 @@ import { ModalCliente } from '../components/Cliente.jsx'
 import ModalWhats from '../components/Whats.jsx'
 import { contem, fmtBRL, fmtData, n0, numeroDoc } from '../lib/format.js'
 import { etapaVisivel, rotuloEtapa, saldoPedido, statusOrcamento, totalOrcamento } from '../lib/negocio.js'
+import { codigoVenda, resumoItensVenda, resumoPagamentos, situacaoVenda, vendaValida } from '../lib/vendas.js'
 
 function resumoCliente(dados, c) {
   const pedidos = Object.values(dados.pedidos).filter((p) => p.clienteId === c.id)
   const orcamentos = Object.values(dados.orcamentos).filter((o) => o.clienteId === c.id)
+  const vendas = Object.values(dados.vendas || {}).filter((v) => v.clienteId === c.id)
   const validos = pedidos.filter((p) => !p.cancelado)
+  const vendasValidas = vendas.filter(vendaValida)
   return {
     pedidos: pedidos.sort((a, b) => n0(b.numero) - n0(a.numero)),
     orcamentos: orcamentos.sort((a, b) => n0(b.numero) - n0(a.numero)),
-    total: validos.reduce((s, p) => s + n0(p.total), 0),
+    vendas: vendas.sort((a, b) => n0(b.numero) - n0(a.numero)),
+    presenciais: vendasValidas.length,
+    total: validos.reduce((s, p) => s + n0(p.total), 0) + vendasValidas.reduce((s, v) => s + n0(v.total), 0),
     aReceber: validos.reduce((s, p) => s + saldoPedido(p), 0),
-    ultimo: validos.reduce((m, p) => Math.max(m, p.criadoEm || 0), 0),
+    ultimo: Math.max(
+      validos.reduce((m, p) => Math.max(m, p.criadoEm || 0), 0),
+      vendasValidas.reduce((m, v) => Math.max(m, v.criadoEm || 0), 0),
+    ),
   }
 }
 
@@ -71,6 +79,12 @@ function DetalheCliente({ id, ir, onVoltar }) {
           <span className="label">Pedidos</span>
           <span className="v">{r.pedidos.length}</span>
         </div>
+        {r.vendas.length > 0 && (
+          <div className="stat-card stat">
+            <span className="label">Compras presenciais</span>
+            <span className="v">{r.presenciais}</span>
+          </div>
+        )}
         <div className={'stat-card stat' + (r.aReceber > 0 ? ' alert' : '')}>
           <span className="label">A receber</span>
           <span className="v">{fmtBRL(r.aReceber)}</span>
@@ -82,6 +96,9 @@ function DetalheCliente({ id, ir, onVoltar }) {
         </Btn>
         <Btn icone="pedido" disabled={c.arquivado} onClick={() => ir('pedidos', { novo: true, clienteId: c.id, origem: 'catalogo' })}>
           Novo pedido
+        </Btn>
+        <Btn icone="sacola" disabled={c.arquivado} onClick={() => ir('vendas', { novo: true, clienteId: c.id })}>
+          Venda presencial
         </Btn>
       </div>
       <section className="card stack-sm">
@@ -102,6 +119,22 @@ function DetalheCliente({ id, ir, onVoltar }) {
           <p className="small muted">Nenhum pedido.</p>
         )}
       </section>
+      {r.vendas.length > 0 && (
+        <section className="card stack-sm">
+          <h3>Compras presenciais</h3>
+          {r.vendas.map((v) => (
+            <button type="button" key={v.id} className="list-item" onClick={() => ir('vendas', { vendaId: v.id })}>
+              <div className="grow">
+                <div className="strong small">Venda {codigoVenda(v)}</div>
+                <div className="tiny muted">
+                  {fmtData(v.data)} · {v.cancelada ? situacaoVenda(v).rotulo : resumoPagamentos(v.pagamentos, { curto: true })} · {resumoItensVenda(v.itens, 1)}
+                </div>
+              </div>
+              <span className={'num' + (v.cancelada ? ' muted' : '')}>{fmtBRL(n0(v.total))}</span>
+            </button>
+          ))}
+        </section>
+      )}
       <section className="card stack-sm">
         <h3>Orçamentos</h3>
         {r.orcamentos.length ? (
@@ -150,7 +183,7 @@ export default function Clientes({ params, ir }) {
         <div>
           <span className="label">Vendas</span>
           <h1>Clientes</h1>
-          <p>Contato, observações e o histórico de pedidos e orçamentos de cada cliente.</p>
+          <p>Contato, observações e o histórico de pedidos, compras presenciais e orçamentos de cada cliente.</p>
         </div>
         <Btn variante="primary" icone="mais2" onClick={() => setNovo(true)}>
           Novo cliente
@@ -194,7 +227,7 @@ export default function Clientes({ params, ir }) {
                         {c.nome} {c.arquivado && <Pill>Arquivado</Pill>}
                       </div>
                       <div className="tiny muted">
-                        {r.pedidos.length} pedido(s) · {c.whatsapp || 'sem WhatsApp'}
+                        {r.pedidos.length} pedido(s){r.presenciais ? ` · ${r.presenciais} presencial(is)` : ''} · {c.whatsapp || 'sem WhatsApp'}
                       </div>
                     </div>
                     <span className="num small">{fmtBRL(r.total)}</span>

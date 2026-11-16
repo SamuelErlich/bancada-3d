@@ -97,7 +97,7 @@ const TOPICOS = [
         p: 'O cliente aprovou. E agora?',
         r: ['No orçamento, clique em “Cliente aprovou: criar pedido”. Os preços vêm do orçamento, sem recalcular. Confira envio, desconto e prazo, marque a confirmação e clique em Confirmar pedido. Cada orçamento vira um único pedido.'],
       },
-      { p: 'Venda sem orçamento', r: ['Em Pedidos → Novo pedido, escolha “Do catálogo”, adicione os produtos e ajuste os preços combinados.'] },
+      { p: 'Venda sem orçamento', r: ['Em Pedidos → Novo pedido, escolha “Do catálogo”, adicione os produtos e ajuste os preços combinados.', 'Se o cliente leva e paga na hora (balcão, loja ou feira), use Venda presencial: não vira pedido.'] },
       {
         p: 'Etapas e correções',
         r: ['O pedido anda em Confirmado → Em preparo → Pronto → Entregue. Errou? Use “Corrigir etapa” ou, se já entregou, “Reabrir pedido”, com o motivo. Etapa e pagamento são separados: entregar não registra recebimento.'],
@@ -106,6 +106,62 @@ const TOPICOS = [
       { p: 'Cancelamento e devolução', r: ['Cancelar guarda itens, valores e histórico, mas não devolve dinheiro. Se devolver algo ao cliente, faça fora do app e use “Registrar devolução”.'] },
       { p: 'Aviso pelo WhatsApp', r: ['No pedido, clique em “Avisar cliente pelo WhatsApp”, confira número e mensagem da etapa e abra o WhatsApp. O envio é manual: mudar a etapa não manda nada sozinho.'] },
       { p: 'Arquivar cliente', r: ['Arquivar tira o cliente da lista de novos pedidos, mas o histórico fica. Dá para reativar depois.'] },
+    ],
+  },
+  {
+    titulo: 'Venda presencial',
+    itens: [
+      {
+        p: 'Quando usar a venda presencial?',
+        r: [
+          'Quando o cliente leva a peça e paga na hora: balcão, loja, feira ou evento. A venda não vira pedido (não tem etapa nem prazo) e já entra paga no financeiro.',
+          'Encomenda, entrega depois ou pagamento combinado para outro dia continuam em Pedidos.',
+        ],
+      },
+      {
+        p: 'Como registrar uma venda?',
+        r: [
+          'Em Venda presencial → Nova venda, toque nos produtos (cada toque soma 1). Para algo fora do catálogo, use “Item avulso”.',
+          'Na busca, digite o nome ou o SKU e aperte Enter para adicionar. Um leitor de código de barras funciona igual, se o SKU do produto for o código da etiqueta.',
+          'Ajuste quantidade, preço e desconto (em R$ ou %), escolha a forma de pagamento e toque em Finalizar. Confira e toque em “Recebi · registrar venda”.',
+          'Cliente, local ou evento, nota fiscal e observações são opcionais. Sem cliente, a venda fica como “Consumidor final”.',
+        ],
+      },
+      {
+        p: 'Troco e pagamento dividido',
+        r: [
+          'No dinheiro, informe quanto recebeu (ou use os atalhos “Exato”, R$ 50, R$ 100…) e o app mostra o troco.',
+          'Pagou parte no Pix e parte no cartão? Use “Dividir em mais de uma forma”. A soma precisa fechar com o total.',
+          'No crédito, marque as parcelas. As taxas da maquininha não entram no cálculo do lucro.',
+        ],
+      },
+      {
+        p: 'Comprovante para o cliente',
+        r: ['Depois de registrar, toque em Comprovante: sai um PDF no tamanho de bobina (80 mm), bom para mandar pelo WhatsApp ou imprimir. Ou use “WhatsApp” para mandar o comprovante em texto. O comprovante não é documento fiscal.'],
+      },
+      {
+        p: 'Nota fiscal',
+        r: [
+          'O app não emite nota fiscal. Quando você emitir, marque “Com nota emitida” e, se quiser, o número. Dá para marcar depois, na venda, em “Editar cliente, nota e detalhes”.',
+          'O relatório do mês separa as vendas presenciais com e sem nota (o MEI informa as duas no Relatório Mensal das Receitas Brutas).',
+        ],
+      },
+      {
+        p: 'Errei uma venda ou o cliente devolveu',
+        r: [
+          'Depois de registrada, a venda não é editada (itens, valores e pagamento). Abra a venda e use “Cancelar venda”, com o motivo.',
+          '“Lancei por engano”: a venda some das vendas e do caixa, porque o dinheiro não entrou. Depois, registre a venda certa.',
+          '“Devolvi o dinheiro”: a venda continua no dia em que aconteceu e a devolução entra negativa (nas vendas e no caixa) no dia em que você devolveu. Assim o relatório de um mês já fechado não muda.',
+          'O número de uma venda cancelada não volta: a sequência só avança (V-0001, V-0002…).',
+        ],
+      },
+      {
+        p: 'Relatório para a contabilidade',
+        r: [
+          'Em Planilhas → Financeiro, escolha o mês (Mês passado, no começo do mês) e baixe a planilha. A tela de Venda presencial tem o atalho “Relatório do mês”.',
+          'A planilha traz as vendas presenciais uma por linha (devoluções negativas, na data da devolução), com uma coluna por forma de pagamento; o caixa por dia (para conferir com o banco e a maquininha); o total com e sem nota fiscal; e as vendas lançadas por engano.',
+        ],
+      },
     ],
   },
   {
@@ -145,7 +201,7 @@ const TOPICOS = [
         p: 'O que vem na planilha financeira?',
         r: [
           'Escolha o período em Planilhas → Financeiro e baixe o .xlsx.',
-          'Abas: Resumo (com totais por mês), Movimentações (cada entrada e devolução pela data do pagamento), Pedidos, Itens vendidos, A receber, Cancelados, Orçamentos e Custos fixos.',
+          'Abas: Resumo (com totais por mês, por forma de pagamento e com e sem nota), Movimentações (cada entrada e devolução pela data do pagamento), Caixa por dia, Pedidos, Vendas presenciais, Cancelados, Itens vendidos, A receber, Orçamentos e Custos fixos.',
           'Valores saem como moeda e datas de verdade, com filtro nos títulos: dá para somar, filtrar e fazer tabela dinâmica. Os totais respeitam o filtro.',
           'Custo e lucro são estimativas: usam o custo do produto no momento da venda (pedidos antigos usam o cálculo atual).',
         ],

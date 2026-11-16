@@ -25,9 +25,10 @@ Se algo impedir a abertura, o app mostra o motivo na tela (nunca fica em branco)
 | Catálogo | Produtos promovidos, foto, descrição, SKU (gerar → revisar → confirmar), atalho para orçar. |
 | Orçamentos | Cliente, itens do catálogo, envio, validade, prazo, desconto no Pix, parcelas, observações, numeração própria, PDF com logo, mensagem pronta para WhatsApp. |
 | Pedidos | Do orçamento aprovado ou direto do catálogo. Confirmado → Em preparo → Pronto → Entregue, corrigir etapa, reabrir, cancelar, recebimentos (sinal e restante), devoluções, prazos, atrasados, aviso por WhatsApp, histórico. |
-| Clientes | Cadastro, observação interna, histórico de pedidos e orçamentos, arquivar. |
+| Venda presencial | Balcão, loja ou feira: o cliente paga na hora e a venda não vira pedido. Toque nos produtos (ou busque pelo SKU e aperte Enter), item avulso, desconto em R$ ou %, Dinheiro com troco, Pix, débito, crédito em parcelas, pagamento dividido, cliente opcional (consumidor final), local/evento, nota fiscal emitida ou não, comprovante em PDF de 80 mm e por WhatsApp, caixa do dia, cancelar (devolução ou lançamento errado) e numeração própria (V-0001). Entra direto no financeiro. |
+| Clientes | Cadastro, observação interna, histórico de pedidos, compras presenciais e orçamentos, arquivar. |
 | Imagens com IA | Foto da peça + descrição + cena → imagem de vitrine (Google Gemini ou OpenAI, com a sua chave). Minhas imagens e associação ao catálogo. |
-| Planilhas | Excel (.xlsx) com moeda, datas e números de verdade, filtro nos títulos e totais que respeitam o filtro. Financeiro por período (resumo por mês, movimentações, pedidos, itens vendidos, a receber, cancelados, orçamentos, custos fixos). Materiais e estoque: exportar, tabela modelo e importar (.xlsx, .xls, .ods ou .csv) com conferência antes de salvar. |
+| Planilhas | Excel (.xlsx) com moeda, datas e números de verdade, filtro nos títulos e totais que respeitam o filtro. Financeiro por período para a contabilidade: resumo (por mês, por forma de pagamento e com/sem nota fiscal), movimentações, caixa por dia, pedidos, vendas presenciais (devoluções negativas na data da devolução), cancelados, itens vendidos, a receber, orçamentos, custos fixos. Materiais e estoque: exportar, tabela modelo e importar (.xlsx, .xls, .ods ou .csv) com conferência antes de salvar. |
 | Meu negócio | Dados e logo do orçamento, tarifa de energia, valor da hora, imposto, markups, custos fixos, canais de venda e taxas, condições padrão, prefixo do SKU. |
 | Minha conta | Aparência (claro/escuro/sistema), backup completo (.json), restaurar backup, planilha de clientes e pedidos, apagar exemplos, instalação na tela inicial. |
 
@@ -67,11 +68,9 @@ No app:
 1. Extraia o `bancada-3d.zip` no computador.
 2. Entre em github.com com a sua conta. Clique no **+** (canto superior direito) → **New repository**. Nome: `bancada-3d`. Escolha **Private** ou **Public**. Clique em **Create repository**.
 3. Na página do repositório novo, clique no link **uploading an existing file**.
-4. Primeiro envio: abra a pasta `bancada-3d` extraída, selecione **tudo que está dentro dela, menos a pasta `ios`**, e arraste para a página do GitHub. A pasta `.github` precisa ir junto:
-   - Windows: ela aparece normalmente.
-   - Mac: dentro da pasta, aperte **Cmd + Shift + .** (ponto) para mostrar as pastas escondidas.
-5. Espere carregar e clique em **Commit changes**.
-6. Segundo envio: na página do repositório, clique em **Add file** → **Upload files**, arraste a **pasta `ios`** inteira e clique em **Commit changes**. (O GitHub aceita até 100 arquivos por envio; por isso são dois.)
+4. Primeiro envio: abra a pasta `bancada-3d` extraída, selecione **tudo que está dentro dela, menos a pasta `ios`**, arraste para a página do GitHub e clique em **Commit changes**.
+5. Segundo envio: na página do repositório, clique em **Add file** → **Upload files**, arraste a **pasta `ios`** inteira e clique em **Commit changes**. (O GitHub aceita até 100 arquivos por envio; por isso são dois.)
+6. O envio pelo site **pula arquivos e pastas que começam com ponto** (`.github`, `.gitignore`). Crie a receita do Actions à mão: abra `https://github.com/SEU-USUARIO/bancada-3d/new/main?filename=.github%2Fworkflows%2Fios.yml` (troque SEU-USUARIO), cole todo o conteúdo do arquivo `.github/workflows/ios.yml` do zip e clique em **Commit changes** duas vezes. Os `.gitignore` não fazem falta.
 
 ### Passo 2 — Gerar o .ipa no GitHub Actions
 
@@ -92,7 +91,14 @@ Se aparecer erro dizendo que não há máquina `macos-26` disponível, abra `.gi
 2. No GBox, importe o `.ipa`, escolha o seu certificado (`.p12` + senha + `.mobileprovision`), assine e instale.
 3. Certificado de **desenvolvedor**: o iPhone precisa estar no `.mobileprovision` (UDID) e, no iOS 16 ou mais novo, com o **Modo de Desenvolvedor** ligado (Ajustes → Privacidade e Segurança → Modo de Desenvolvedor). O iPhone reinicia e pede para confirmar.
 
-Para atualizar: rode o workflow de novo com uma versão maior e o **mesmo Bundle ID**, assine e instale por cima. Os dados continuam.
+Para atualizar: rode o workflow de novo com uma versão maior e o **mesmo Bundle ID**, assine e instale por cima, **sem apagar o app**. Os dados continuam.
+
+### Atualizar o código no GitHub (próximas versões)
+
+1. Extraia o zip novo.
+2. No repositório, clique em **Add file** → **Upload files**.
+3. Arraste as pastas e arquivos que a entrega disser que mudaram (por exemplo `src`, `tests`, `dist`, `package.json`, `README.md`, `CONTEXTO.md`, `ABRIR-O-APP.html`). O GitHub troca os arquivos com o mesmo nome e mantém o resto (incluindo a pasta `ios` e o `.github`).
+4. Clique em **Commit changes** e rode o workflow com a versão nova.
 
 ### Arquivos do app iOS
 
@@ -117,7 +123,7 @@ Tem Mac com Xcode 26? Pode compilar nele também. Abra o Terminal na pasta do pr
 4. Nesse terminal, digite `npm install` e aperte Enter. Espere terminar (baixa o Vite e o React). Só na primeira vez (e de novo se o `package.json` mudar numa atualização).
 5. No mesmo terminal, digite `npm run dev` e aperte Enter. Abra no navegador o endereço que aparecer (normalmente `http://localhost:5173`). Cada arquivo salvo atualiza a tela na hora. Para parar, aperte Ctrl+C nesse terminal.
 6. Para gerar os arquivos de publicação, no mesmo terminal (com o `dev` parado), digite `npm run build` e aperte Enter. A pasta `dist/` é recriada com o app novo e o `ABRIR-O-APP.html` é atualizado junto.
-7. Para conferir o motor de preço, a importação de planilhas e o armazenamento do app, digite `npm test` e aperte Enter. Devem aparecer três linhas com “todos os testes passaram”.
+7. Para conferir o motor de preço, as planilhas, a venda presencial e o armazenamento do app, digite `npm test` e aperte Enter. Devem aparecer quatro linhas com “todos os testes passaram”.
 
 ## Onde fica cada coisa no código
 
@@ -126,10 +132,12 @@ Tem Mac com Xcode 26? Pode compilar nele também. Abra o Terminal na pasta do pr
 | `src/lib/pricing.js` | Motor de preço: custos FDM e resina, manutenção por nível de uso, faixas de taxa, preço por canal, simulador de desconto. |
 | `src/lib/defaults.js` | Canais e taxas de referência, modelos de impressora, tipos de filamento, sugestões de insumos, cenas da IA e dados de exemplo. Nome do app em `NOME_APP`. |
 | `src/lib/negocio.js` | Regras de orçamento, pedido, saldo, atraso, mensagens de WhatsApp e SKU. |
-| `src/lib/pdf.js` | PDF do orçamento e ficha de custo. |
+| `src/lib/pdf.js` | PDF do orçamento, comprovante da venda presencial (bobina de 80 mm) e ficha de custo. |
+| `src/lib/vendas.js` | Regras da venda presencial: totais, desconto, pagamento dividido, troco, validação, cancelamento (devolução × engano), caixa do dia e mensagem do WhatsApp (testadas em `tests/vendas.test.mjs`). |
+| `src/pages/VendaPresencial.jsx` | Tela da venda presencial: nova venda, confirmação, lista, detalhe, cancelar, desfazer e editar detalhes. |
 | `src/lib/planilha.js` | Exportação para Excel do catálogo/cálculos e de clientes e pedidos. |
 | `src/lib/excel.js` | Base das planilhas: moeda, datas, filtro e totais; leitura de .xlsx, .xls, .ods e .csv (CSV brasileiro com ; e vírgula). |
-| `src/lib/financeiro.js` | Contas do financeiro por período e a planilha financeira. |
+| `src/lib/financeiro.js` | Contas do financeiro por período (pedidos e vendas presenciais, caixa por dia e por forma de pagamento, com e sem nota) e a planilha financeira. |
 | `src/lib/materiais.js` | Estoque, exportação de materiais, tabela modelo e as regras da importação (colunas reconhecidas, números com vírgula, kg → g, cor e tipo pelo nome). |
 | `src/components/ImportarMateriais.jsx` | Tela de importação com a conferência (novo, atualiza, sem mudança, erro). |
 | `src/pages/Planilhas.jsx` | Tela Planilhas. |

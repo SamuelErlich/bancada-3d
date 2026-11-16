@@ -15,6 +15,7 @@ export const COLECOES = [
   'clientes',
   'orcamentos',
   'pedidos',
+  'vendas',
   'midias',
 ]
 

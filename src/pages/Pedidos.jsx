@@ -749,6 +749,9 @@ export default function Pedidos({ params, ir }) {
           <Btn icone="editar" onClick={() => setNumeracao(true)}>
             Numeração
           </Btn>
+          <Btn icone="sacola" onClick={() => ir('vendas', { novo: true })}>
+            Venda presencial
+          </Btn>
           <Btn variante="primary" icone="mais2" onClick={() => ir('pedidos', { novo: true })}>
             Novo pedido
           </Btn>

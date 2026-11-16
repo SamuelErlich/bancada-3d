@@ -1,5 +1,5 @@
 // Valores de referência, modelos de impressora e dados de exemplo.
-import { novoId, hojeISO, addDias } from './format.js'
+import { novoId, hojeISO, addDias, isoDe } from './format.js'
 
 export const NOME_APP = 'Bancada 3D'
 
@@ -41,7 +41,8 @@ export function configPadrao() {
     producaoMensalUnidades: 0,
     canais: canaisPadrao(),
     orcamento: { validadeDias: 7, prazoEntregaDias: 5, descontoPixPercentual: 0, parcelasCartao: 3, observacoes: '' },
-    numeracao: { proximoOrcamento: 1, proximoPedido: 1 },
+    numeracao: { proximoOrcamento: 1, proximoPedido: 1, proximoVenda: 1 },
+    vendaPresencial: { ultimoLocal: '', tabela: 'varejo', ultimoMeio: 'Pix' },
     sku: { prefixo: '' },
     ia: { provedor: 'gemini', modeloGemini: 'gemini-2.5-flash-image', modeloOpenai: 'gpt-image-1' },
     exemplo: false,
@@ -268,6 +269,81 @@ export function dadosExemplo() {
     },
   ].map((p) => ({ ...p, ...ex }))
 
+  // Vendas presenciais (pagas na hora): uma feira há 6 dias e duas vendas no balcão hoje.
+  const naHora = (dias, h, m) => {
+    const d = new Date()
+    d.setDate(d.getDate() - dias)
+    d.setHours(h, m, 0, 0)
+    return d.getTime()
+  }
+  const recente = (minutos) => agora - minutos * 60000
+  const pg = (meio, valor, extra = {}) => ({ id: novoId(), meio, valor, ...extra })
+  const venda = (id, numero, criadoEm, campos) => {
+    const subtotal = Math.round(totalItens(campos.itens) * 100) / 100
+    const desconto = campos.desconto || 0
+    return {
+      id,
+      numero,
+      data: isoDe(new Date(criadoEm)),
+      clienteId: null,
+      clienteNome: '',
+      clienteContato: '',
+      tabela: 'varejo',
+      subtotal,
+      desconto,
+      total: Math.round((subtotal - desconto) * 100) / 100,
+      troco: 0,
+      local: '',
+      notaFiscal: { emitida: false, numero: '' },
+      observacoes: '',
+      cancelada: false,
+      cancelamento: null,
+      historico: [{ id: novoId(), tipo: 'criada', em: criadoEm }],
+      criadoEm,
+      ...campos,
+      ...ex,
+    }
+  }
+  const cancelouEm = naHora(5, 10, 0)
+  const vendas = [
+    venda('ex-vp-1', 1, naHora(6, 15, 40), {
+      itens: [item(dragao, 2, 40.55)],
+      pagamentos: [pg('Cartão de débito', 81.1)],
+      local: 'Feira Geek (exemplo)',
+      cancelada: true,
+      cancelamento: { tipo: 'devolucao', motivo: 'Peça com defeito; devolvido no cartão', em: cancelouEm, data: isoDe(new Date(cancelouEm)), estornos: [{ meio: 'Cartão de débito', valor: 81.1 }] },
+      historico: [
+        { id: novoId(), tipo: 'criada', em: naHora(6, 15, 40) },
+        { id: novoId(), tipo: 'cancelada', em: cancelouEm, tipoCancelamento: 'devolucao', motivo: 'Peça com defeito; devolvido no cartão' },
+      ],
+    }),
+    venda('ex-vp-2', 2, naHora(6, 16, 5), {
+      clienteId: clientes[3].id,
+      clienteNome: clientes[3].nome,
+      clienteContato: clientes[3].whatsapp,
+      itens: [item(headset, 1, 78.73), item(kit, 1, 79.9)],
+      desconto: 8.63,
+      pagamentos: [pg('Cartão de crédito', 100, { parcelas: 2 }), pg('Pix', 50)],
+      local: 'Feira Geek (exemplo)',
+      notaFiscal: { emitida: true, numero: '1043' },
+    }),
+    venda('ex-vp-3', 3, recente(130), {
+      itens: [item(dragao, 1, 40.55), { produtoId: null, nome: 'Chaveiro com nome', sku: '', quantidade: 1, precoUnitario: 15, custoUnitario: 4.5, fotoId: null, avulso: true }],
+      desconto: 0.55,
+      pagamentos: [pg('Dinheiro', 55, { recebido: 60 })],
+      troco: 5,
+      local: 'Loja (exemplo)',
+    }),
+    venda('ex-vp-4', 4, recente(35), {
+      clienteId: clientes[2].id,
+      clienteNome: clientes[2].nome,
+      clienteContato: clientes[2].whatsapp,
+      itens: [item(vaso, 1, 67.08)],
+      pagamentos: [pg('Pix', 67.08)],
+      local: 'Loja (exemplo)',
+    }),
+  ]
+
   const config = {
     custos: { tarifaKwh: 0.95, custoHoraTrabalho: 25, impostoPct: 0 },
     custosFixos: [
@@ -276,7 +352,7 @@ export function dadosExemplo() {
       { id: 'ex-fx-3', nome: 'Assinatura de modelos 3D', valorMensal: 30 },
     ],
     producaoMensalUnidades: 200,
-    numeracao: { proximoOrcamento: 3, proximoPedido: 4 },
+    numeracao: { proximoOrcamento: 3, proximoPedido: 4, proximoVenda: 5 },
     negocio: { nome: 'Ateliê Exemplo 3D', documento: '', whatsapp: '', email: '', instagram: '@atelieexemplo3d', cidade: '', endereco: '', logoId: null, usarLogo: true },
     exemplo: true,
   }
@@ -292,5 +368,6 @@ export function dadosExemplo() {
     clientes,
     orcamentos,
     pedidos,
+    vendas,
   }
 }

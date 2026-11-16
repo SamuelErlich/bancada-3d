@@ -21,6 +21,7 @@ function mesclarConfig(salva) {
     precificacao: { ...base.precificacao, ...(salva.precificacao || {}) },
     orcamento: { ...base.orcamento, ...(salva.orcamento || {}) },
     numeracao: { ...base.numeracao, ...(salva.numeracao || {}) },
+    vendaPresencial: { ...base.vendaPresencial, ...(salva.vendaPresencial || {}) },
     sku: { ...base.sku, ...(salva.sku || {}) },
     ia: { ...base.ia, ...(salva.ia || {}) },
     canais: Array.isArray(salva.canais) && salva.canais.length ? salva.canais : base.canais,
@@ -182,9 +183,9 @@ export function StoreProvider({ children }) {
         return { ...prev, config: cfg }
       })
     }
-    /** Reserva o próximo número (orçamento ou pedido) e avança a sequência. */
+    /** Reserva o próximo número (orçamento, pedido ou venda presencial) e avança a sequência. */
     const reservarNumero = (tipo) => {
-      const chave = tipo === 'pedido' ? 'proximoPedido' : 'proximoOrcamento'
+      const chave = tipo === 'pedido' ? 'proximoPedido' : tipo === 'venda' ? 'proximoVenda' : 'proximoOrcamento'
       const atual = Math.max(1, Math.floor(dadosRef.current.config.numeracao?.[chave] || 1))
       atualizarConfig((c) => ({ ...c, numeracao: { ...c.numeracao, [chave]: atual + 1 } }))
       return atual
@@ -212,7 +213,7 @@ export function StoreProvider({ children }) {
     const carregarExemplo = async () => {
       const ex = dadosExemplo()
       const tarefas = []
-      for (const col of ['impressoras', 'washcures', 'filamentos', 'resinas', 'insumos', 'produtos', 'clientes', 'orcamentos', 'pedidos']) {
+      for (const col of ['impressoras', 'washcures', 'filamentos', 'resinas', 'insumos', 'produtos', 'clientes', 'orcamentos', 'pedidos', 'vendas']) {
         for (const doc of ex[col]) tarefas.push([col, doc])
       }
       setDados((prev) => {
@@ -227,8 +228,10 @@ export function StoreProvider({ children }) {
           custosFixos: [...(c.custosFixos || []).filter((f) => !String(f.id).startsWith('ex-')), ...ex.config.custosFixos],
           producaoMensalUnidades: c.producaoMensalUnidades || ex.config.producaoMensalUnidades,
           numeracao: {
+            ...c.numeracao,
             proximoOrcamento: Math.max(c.numeracao.proximoOrcamento, ex.config.numeracao.proximoOrcamento),
             proximoPedido: Math.max(c.numeracao.proximoPedido, ex.config.numeracao.proximoPedido),
+            proximoVenda: Math.max(c.numeracao.proximoVenda || 1, ex.config.numeracao.proximoVenda),
           },
           negocio: c.negocio.nome ? c.negocio : { ...c.negocio, ...ex.config.negocio },
         }
@@ -264,8 +267,10 @@ export function StoreProvider({ children }) {
           custosFixos: (c.custosFixos || []).filter((f) => !String(f.id).startsWith('ex-')),
           producaoMensalUnidades: (c.custosFixos || []).some((f) => !String(f.id).startsWith('ex-')) ? c.producaoMensalUnidades : 0,
           numeracao: {
+            ...c.numeracao,
             proximoOrcamento: restaram('orcamentos') ? c.numeracao.proximoOrcamento : 1,
             proximoPedido: restaram('pedidos') ? c.numeracao.proximoPedido : 1,
+            proximoVenda: restaram('vendas') ? c.numeracao.proximoVenda || 1 : 1,
           },
           negocio: c.negocio.nome === 'Ateliê Exemplo 3D' ? { ...c.negocio, nome: '', instagram: '' } : c.negocio,
         }

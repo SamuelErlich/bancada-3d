@@ -140,9 +140,9 @@ export function Check({ marcado, onMuda, children, id, ...rest }) {
   )
 }
 
-export function Seg({ valor, onMuda, opcoes, rotulo }) {
+export function Seg({ valor, onMuda, opcoes, rotulo, className = '' }) {
   return (
-    <div className="seg" role="group" aria-label={rotulo}>
+    <div className={'seg' + (className ? ' ' + className : '')} role="group" aria-label={rotulo}>
       {opcoes.map((o) => (
         <button key={o.valor} type="button" aria-pressed={valor === o.valor} onClick={() => onMuda(o.valor)}>
           {o.rotulo}
@@ -369,10 +369,30 @@ export function Secao({ titulo, descricao, acoes, children, className = '' }) {
   )
 }
 
-export function Busca({ valor, onMuda, placeholder = 'Buscar', id }) {
+export function Busca({ valor, onMuda, placeholder = 'Buscar', id, onEnter }) {
   return (
     <div className="input-wrap prefix" style={{ minWidth: 0 }}>
-      <input id={id} className="input" style={{ fontFamily: 'var(--font-body)' }} type="search" value={valor} placeholder={placeholder} onChange={(e) => onMuda(e.target.value)} aria-label={placeholder} />
+      <input
+        id={id}
+        className="input"
+        style={{ fontFamily: 'var(--font-body)' }}
+        type="search"
+        value={valor}
+        placeholder={placeholder}
+        onChange={(e) => onMuda(e.target.value)}
+        onKeyDown={
+          onEnter
+            ? (e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  onEnter(e.currentTarget.value)
+                }
+              }
+            : undefined
+        }
+        enterKeyHint={onEnter ? 'go' : undefined}
+        aria-label={placeholder}
+      />
       <span className="unit">
         <Icon nome="busca" tamanho={15} />
       </span>
