@@ -183,7 +183,7 @@ export default function Calculos({ ir }) {
           </div>
           {todos.some((x) => x.p.exemplo) && (
             <p className="tiny muted">
-              <Pill>Exemplo</Pill> Há cálculos de exemplo na lista. Apague todos de uma vez em Minha conta.
+              <Pill>Exemplo</Pill> Há cálculos de exemplo na lista. Apague todos de uma vez em Configurações.
             </p>
           )}
         </>

@@ -5,6 +5,7 @@
 //   armazenamento()   backend de dados próprio do app (arquivos no aparelho)
 //   salvarArquivo(nome, blob)  entrega um arquivo (no iOS: menu Compartilhar → Salvar em Arquivos, WhatsApp…)
 //   scriptLocal(nome) caminho local de uma biblioteca (jsPDF, SheetJS) para funcionar sem internet
+//   http(pedido)      pedido HTTP pela rede do aparelho, sem CORS (Imagens com IA; ver src/lib/httpNativo.js)
 export const plataforma = { nativo: false, nome: 'web' }
 
 export function definirPlataforma(p) {

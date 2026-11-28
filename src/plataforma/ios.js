@@ -3,11 +3,13 @@
 // - PDF, Excel e backup abrem o menu Compartilhar do iOS (Salvar em Arquivos, WhatsApp, AirDrop, e-mail…).
 // - jsPDF, SheetJS e as fontes vêm dentro do app: funciona sem internet.
 // - A cor do texto da barra de status acompanha o tema do app (claro/escuro).
-import { Capacitor } from '@capacitor/core'
+// - Imagens com IA: os pedidos saem pela rede do aparelho (CapacitorHttp), sem bloqueio de CORS e sem tempo curto.
+import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import { criarBackendArquivos } from '../lib/arquivosBackend.js'
+import { criarHttpNativo } from '../lib/httpNativo.js'
 
 const PASTA = 'Bancada3D/'
 
@@ -95,6 +97,7 @@ const ios = Capacitor.isNativePlatform()
       },
       salvarArquivo,
       scriptLocal: (nome) => SCRIPTS[nome] || null,
+      http: criarHttpNativo(CapacitorHttp),
       iniciar() {
         document.documentElement.classList.add('app-nativo')
         acompanharBarraDeStatus()

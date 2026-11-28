@@ -10,7 +10,7 @@
     "build:ios": "vite build --mode ios",
     "ios": "npm run build:ios && cap sync ios",
     "preview": "vite preview",
-    "test": "node tests/pricing.test.mjs && node tests/planilhas.test.mjs && node tests/vendas.test.mjs && node tests/armazenamento.test.mjs"
+    "test": "node tests/pricing.test.mjs && node tests/planilhas.test.mjs && node tests/vendas.test.mjs && node tests/armazenamento.test.mjs && node tests/ia.test.mjs"
   },
   "dependencies": {
     "@capacitor/core": "8.6.0",

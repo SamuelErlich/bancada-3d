@@ -168,11 +168,28 @@ const TOPICOS = [
     titulo: 'Imagens com IA',
     itens: [
       {
-        p: 'Como criar a foto do produto em outro ambiente?',
+        p: 'Onde cadastro a chave da IA?',
         r: [
-          'Fotografe a peça inteira, com boa luz e fundo liso. Em Imagens com IA, envie a foto (ou use a de um produto), descreva o produto em poucas palavras e escolha a cena.',
-          'Informe a sua chave do Google AI Studio (Gemini) ou da OpenAI. Ela fica só neste navegador. O custo de cada imagem é cobrado na sua conta do provedor.',
-          'Clique em “Revisar antes de gerar” e confirme. Compare o resultado com a foto original antes de usar em anúncios.',
+          'Em Configurações → Imagens com IA. Escolha o serviço: “OpenAI ou compatível” (OpenAI e chaves compradas em lojas) ou “Google Gemini”.',
+          'Chave comprada em loja: cole o endereço que a loja passou em “Endereço da API (Base URL)”, por exemplo https://sualoja.com/v1. Vazio usa o endereço oficial.',
+          'Cole a chave (use “Mostrar” para conferir) e toque em “Salvar e testar”. O app mostra os modelos da sua chave: toque num modelo de imagem (ex.: gpt-image-1) para usar.',
+          'A chave fica guardada só neste aparelho e não vai no backup. O custo de cada imagem é cobrado na sua conta do serviço.',
+        ],
+      },
+      {
+        p: 'Como criar a foto de anúncio com fundo branco?',
+        r: [
+          'Fotografe a peça inteira, com boa luz. Em Imagens com IA, envie a foto (ou use a de um produto).',
+          'O pedido já vem pronto para fundo branco, mantendo a peça igual à foto. Dá para editar o texto, escolher outra cena e salvar o seu texto como padrão.',
+          'Toque em “Gerar imagem”. Compare o resultado com a foto original antes de usar em anúncios.',
+        ],
+      },
+      {
+        p: 'Deu erro ao gerar. O que conferir?',
+        r: [
+          '“A chave foi recusada”: confira a chave e o saldo. “Endereço não encontrado” ou “página da web”: confira a Base URL (normalmente termina em /v1).',
+          '“Respondeu sem imagem”: o modelo escolhido não gera imagem. Em Configurações, toque em “Salvar e testar” e escolha um modelo de imagem.',
+          'Em Configurações → Avançado dá para escolher o jeito de pedir a imagem, se o automático não funcionar com o seu serviço.',
         ],
       },
       { p: 'Usar a imagem no catálogo', r: ['No resultado ou em Minhas imagens, use “Associar a um produto”. A foto anterior é substituída; custo e preço não mudam.'] },
@@ -209,7 +226,7 @@ const TOPICOS = [
     ],
   },
   {
-    titulo: 'Conta e dados',
+    titulo: 'Configurações e dados',
     itens: [
       {
         p: 'Onde ficam meus dados?',
@@ -217,10 +234,10 @@ const TOPICOS = [
           'Aberto dentro do Claude: no seu espaço privado, ligado à sua conta.',
           'Publicado no seu domínio ou aberto no computador: no navegador (IndexedDB) daquele aparelho.',
           'No app do iPhone/iPad: no próprio aparelho, dentro do app (entra no backup do iCloud).',
-          'Em Minha conta você exporta um backup completo (.json) e restaura em outro aparelho ou navegador.',
+          'Em Configurações você exporta um backup completo (.json) e restaura em outro aparelho ou navegador.',
         ],
       },
-      { p: 'Modo escuro', r: ['Em Minha conta → Aparência: Claro, Escuro ou Sistema.'] },
+      { p: 'Modo escuro', r: ['Em Configurações → Aparência: Claro, Escuro ou Sistema.'] },
     ],
   },
 ]

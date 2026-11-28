@@ -44,7 +44,17 @@ export function configPadrao() {
     numeracao: { proximoOrcamento: 1, proximoPedido: 1, proximoVenda: 1 },
     vendaPresencial: { ultimoLocal: '', tabela: 'varejo', ultimoMeio: 'Pix' },
     sku: { prefixo: '' },
-    ia: { provedor: 'gemini', modeloGemini: 'gemini-2.5-flash-image', modeloOpenai: 'gpt-image-1' },
+    // Imagens com IA (Configurações). A chave fica só no aparelho (localStorage), nunca aqui.
+    ia: {
+      provedor: 'openai',
+      baseUrlOpenai: '',
+      baseUrlGemini: '',
+      modeloOpenai: 'gpt-image-1',
+      modeloGemini: 'gemini-2.5-flash-image',
+      metodoOpenai: 'auto',
+      qualidade: 'high',
+      prompt: '',
+    },
     exemplo: false,
   }
 }
@@ -129,15 +139,15 @@ export const ETAPAS = [
   { valor: 'entregue', rotulo: 'Entregue' },
 ]
 
+/** Outras cenas de Imagens com IA (o padrão é fundo branco). "cena" completa a frase "Coloque o produto …". */
 export const CENAS_IA = [
-  { id: 'madeira', rotulo: 'Mesa de madeira clara com luz natural', prompt: 'on a light wooden table near a window with soft natural daylight, blurred cozy room in the background' },
-  { id: 'estante', rotulo: 'Estante de sala com plantas', prompt: 'on a living room shelf with a few green plants and books, warm afternoon light' },
-  { id: 'escritorio', rotulo: 'Escrivaninha de home office', prompt: 'on a tidy home office desk with a laptop and a notebook slightly out of focus, bright neutral light' },
-  { id: 'cabeceira', rotulo: 'Cabeceira com luz quente', prompt: 'on a wooden bedside table in a bedroom with neutral tones, warm lamp light in the evening' },
-  { id: 'estudio', rotulo: 'Fundo infinito branco de estúdio', prompt: 'on a seamless white studio background with soft even lighting and a gentle shadow under the product' },
-  { id: 'infantil', rotulo: 'Quarto infantil colorido', prompt: 'in a colorful kids bedroom on a low shelf, playful pastel colors, soft daylight' },
-  { id: 'oficina', rotulo: 'Bancada de oficina maker', prompt: 'on a clean maker workbench with a few tools neatly arranged in the background, crisp lighting' },
-  { id: 'loja', rotulo: 'Prateleira de loja', prompt: 'displayed on a modern boutique store shelf, spotlight from above, shallow depth of field' },
+  { id: 'madeira', rotulo: 'Mesa de madeira', cena: 'sobre uma mesa de madeira clara perto de uma janela, com luz natural suave e uma sala aconchegante desfocada ao fundo' },
+  { id: 'estante', rotulo: 'Estante com plantas', cena: 'em uma estante de sala com algumas plantas verdes e livros, com luz quente de fim de tarde' },
+  { id: 'escritorio', rotulo: 'Home office', cena: 'em uma escrivaninha arrumada de home office, com notebook e caderno desfocados ao fundo e luz clara e neutra' },
+  { id: 'cabeceira', rotulo: 'Cabeceira', cena: 'em um criado-mudo de madeira, num quarto de tons neutros, com luz quente de abajur à noite' },
+  { id: 'infantil', rotulo: 'Quarto infantil', cena: 'em uma prateleira baixa de um quarto infantil colorido, com tons pastel e luz do dia suave' },
+  { id: 'oficina', rotulo: 'Bancada maker', cena: 'em uma bancada maker limpa, com algumas ferramentas organizadas e desfocadas ao fundo e luz nítida' },
+  { id: 'loja', rotulo: 'Prateleira de loja', cena: 'em uma prateleira de loja moderna, com luz de spot vinda de cima e fundo desfocado' },
 ]
 
 /** Dados de exemplo — todos marcados com exemplo: true para poderem ser apagados de uma vez. */

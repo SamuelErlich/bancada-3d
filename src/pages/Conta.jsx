@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useStore, useToast } from '../store.jsx'
 import { Btn, Modal, Secao, Seg, SeletorArquivo, Texto, Aviso, useConfirmar, Pill } from '../components/ui.jsx'
 import Icon from '../components/Icon.jsx'
+import ConfigIA from '../components/ConfigIA.jsx'
 import { baixarArquivo, lerArquivoComoTexto } from '../lib/files.js'
 import { xlsxClientesPedidos } from '../lib/planilha.js'
 import { COLECOES } from '../lib/storage.js'
@@ -22,13 +23,17 @@ export function aplicarAparencia(v) {
   else el.removeAttribute('data-aparencia')
 }
 
-export default function Conta({ aparencia, setAparencia }) {
+export default function Conta({ params, aparencia, setAparencia }) {
   const { dados, api, estado } = useStore()
   const toast = useToast()
   const confirmar = useConfirmar()
   const [apagar, setApagar] = useState(false)
   const [texto, setTexto] = useState('')
   const [ocupado, setOcupado] = useState('')
+
+  useEffect(() => {
+    if (params?.secao) document.getElementById('secao-' + params.secao)?.scrollIntoView({ block: 'start' })
+  }, [params])
   const temExemplos = COLECOES.some((c) => Object.values(dados[c]).some((d) => d.exemplo))
   const contagem = {
     calculos: Object.keys(dados.produtos).length,
@@ -92,8 +97,12 @@ export default function Conta({ aparencia, setAparencia }) {
       <div className="page-head">
         <div>
           <span className="label">Ajustes</span>
-          <h1>Minha conta</h1>
-          <p>{plataforma.nativo ? 'Aparência, onde seus dados ficam e cópias de segurança.' : 'Aparência, onde seus dados ficam, cópias de segurança e instalação na tela inicial.'}</p>
+          <h1>Configurações</h1>
+          <p>
+            {plataforma.nativo
+              ? 'Aparência, chave da IA para imagens, onde seus dados ficam e cópias de segurança.'
+              : 'Aparência, chave da IA para imagens, onde seus dados ficam, cópias de segurança e instalação na tela inicial.'}
+          </p>
         </div>
       </div>
 
@@ -116,6 +125,12 @@ export default function Conta({ aparencia, setAparencia }) {
           ]}
         />
       </Secao>
+
+      <div id="secao-ia">
+        <Secao titulo="Imagens com IA" descricao="O serviço e a chave usados para criar as fotos de anúncio. Funciona com a OpenAI, o Google Gemini e chaves compradas em lojas (compatíveis com a OpenAI).">
+          <ConfigIA />
+        </Secao>
+      </div>
 
       <Secao titulo="Seus dados">
         <div className="row">

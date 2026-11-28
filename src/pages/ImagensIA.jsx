@@ -1,12 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore, useToast, useImagem } from '../store.jsx'
-import { Btn, Busca, Check, Field, Modal, Seg, SeletorArquivo, Texto, Aviso, Pill, Selecao, Imagem, Miniatura, useConfirmar } from '../components/ui.jsx'
+import { Btn, Busca, Check, Modal, SeletorArquivo, Texto, Aviso, Selecao, Miniatura, useConfirmar } from '../components/ui.jsx'
 import Icon from '../components/Icon.jsx'
 import { CENAS_IA } from '../lib/defaults.js'
-import { PROVEDORES, gerarImagem, gravarChave, lerChave } from '../lib/ia.js'
-import { baixarArquivo, comprimirImagem, dataUrlParaBlob, lerArquivoComoDataURL } from '../lib/files.js'
+import { PROMPT_PADRAO, conexaoSalva, gerarImagem, hostDe, montarPedido, textoDaCena } from '../lib/ia.js'
+import { baixarArquivo, comprimirImagem, dataUrlParaBlob, lerArquivoComoDataURL, proporcaoDaImagem } from '../lib/files.js'
 import { dentroDoClaude } from '../lib/storage.js'
 import { contem, fmtDataHora, nomeArquivo } from '../lib/format.js'
+
+const ESTILOS = [{ id: 'branco', rotulo: 'Fundo branco (padrão)' }, ...CENAS_IA.map((c) => ({ id: c.id, rotulo: c.rotulo }))]
+
+const extensao = (dataUrl) => (/^data:image\/png/i.test(dataUrl) ? 'png' : /^data:image\/webp/i.test(dataUrl) ? 'webp' : 'jpg')
 
 function ModalAssociar({ aberto, onFechar, imagemId, produtoInicial }) {
   const { dados, api } = useStore()
@@ -104,46 +108,52 @@ function TileImagem({ m, onAssociar, onExcluir }) {
   )
 }
 
-export default function ImagensIA({ params }) {
+export default function ImagensIA({ params, ir }) {
   const { dados, api } = useStore()
   const toast = useToast()
   const confirmar = useConfirmar()
   const noClaude = dentroDoClaude()
-  const cfgIa = dados.config.ia || {}
-  const [provedor, setProvedor] = useState(cfgIa.provedor || 'gemini')
-  const [chave, setChave] = useState(() => lerChave(cfgIa.provedor || 'gemini'))
-  const [modelo, setModelo] = useState(cfgIa.provedor === 'openai' ? cfgIa.modeloOpenai : cfgIa.modeloGemini)
+  const con = conexaoSalva(dados.config)
+  const padraoProprio = String(dados.config.ia?.prompt || '').trim()
+  const padrao = padraoProprio || PROMPT_PADRAO
+  const rotuloEstilo = (e) => (e.id === 'branco' ? (padraoProprio ? 'Meu padrão' : 'Fundo branco (padrão)') : e.rotulo)
   const [foto, setFoto] = useState(null)
   const [fotoProdutoId, setFotoProdutoId] = useState(params?.produtoId || '')
-  const [descricao, setDescricao] = useState(() => (params?.produtoId ? dados.produtos[params.produtoId]?.nome || '' : ''))
-  const [cenaId, setCenaId] = useState(CENAS_IA[0].id)
-  const [cenaLivre, setCenaLivre] = useState('')
-  const [revisando, setRevisando] = useState(false)
+  const [nome, setNome] = useState(() => (params?.produtoId ? dados.produtos[params.produtoId]?.nome || '' : ''))
+  const [estilo, setEstilo] = useState('branco')
+  const [pedido, setPedido] = useState(padrao)
   const [gerando, setGerando] = useState(false)
   const [resultado, setResultado] = useState(null)
-  const [erro, setErro] = useState('')
+  const [erro, setErro] = useState(null)
   const [associar, setAssociar] = useState(null)
+  const resultadoRef = useRef(null)
   const fotoDoProduto = useImagem(fotoProdutoId ? dados.produtos[fotoProdutoId]?.fotoId : null)
   const fotoBase = foto || fotoDoProduto
 
-  useEffect(() => {
-    setChave(lerChave(provedor))
-    setModelo(provedor === 'openai' ? cfgIa.modeloOpenai || 'gpt-image-1' : cfgIa.modeloGemini || 'gemini-2.5-flash-image')
-  }, [provedor]) // eslint-disable-line
-
-  const prov = PROVEDORES.find((p) => p.valor === provedor)
-  const cena = cenaId === 'livre' ? { rotulo: 'Cena personalizada', prompt: cenaLivre.trim() } : CENAS_IA.find((c) => c.id === cenaId)
   const historico = useMemo(
     () => Object.values(dados.midias).filter((m) => m.origem === 'ia').sort((a, b) => (b.criadoEm || 0) - (a.criadoEm || 0)),
     [dados.midias],
   )
-  const comFoto = Object.values(dados.produtos).filter((p) => p.fotoId)
-  const pronto = !!fotoBase && descricao.trim().length >= 3 && !!cena?.prompt
+  const comFoto = Object.values(dados.produtos)
+    .filter((p) => p.fotoId)
+    .sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'))
+  const textoDoEstilo = (id) => {
+    const c = CENAS_IA.find((x) => x.id === id)
+    return id === 'branco' || !c ? padrao : textoDaCena(c.cena)
+  }
+  const falta = !fotoBase ? 'Escolha a foto da peça.' : pedido.trim().length < 5 ? 'Escreva o pedido para a IA.' : !con.chave ? 'Cadastre a chave da IA em Configurações.' : ''
+  const pronto = !falta && !noClaude
 
-  const salvarConfig = () => {
-    gravarChave(provedor, chave.trim())
-    api.atualizarConfig((c) => ({ ...c, ia: { ...c.ia, provedor, [provedor === 'openai' ? 'modeloOpenai' : 'modeloGemini']: modelo.trim() } }))
-    toast('Configuração salva neste navegador')
+  const escolherEstilo = (id) => {
+    setEstilo(id)
+    setPedido(textoDoEstilo(id))
+  }
+
+  const salvarPadrao = () => {
+    const t = pedido.trim()
+    api.atualizarConfig((c) => ({ ...c, ia: { ...c.ia, prompt: t === PROMPT_PADRAO ? '' : t } }))
+    setEstilo('branco')
+    toast('Pedido salvo como padrão')
   }
 
   const escolherFoto = async (file) => {
@@ -159,28 +169,39 @@ export default function ImagensIA({ params }) {
   }
 
   const gerar = async () => {
-    setErro('')
+    if (!pronto || gerando) return
+    setErro(null)
     setGerando(true)
     try {
-      const img = await gerarImagem({ provedor, chave: chave.trim(), modelo: modelo.trim(), descricao: descricao.trim(), cena: cena.prompt, foto: fotoBase })
-      const { dataUrl } = await comprimirImagem(img, { ladoMax: 1100, limite: api.limiteImagem() })
+      const proporcao = await proporcaoDaImagem(fotoBase).catch(() => 1)
+      const r = await gerarImagem({ conexao: con, prompt: montarPedido(pedido, nome), foto: fotoBase, proporcao })
+      const { dataUrl } = await comprimirImagem(r.dataUrl, { ladoMax: 1600, limite: api.limiteImagem() })
+      const personalizado = pedido.trim() !== textoDoEstilo(estilo).trim()
       const id = await api.salvarImagem(dataUrl, {
         origem: 'ia',
-        descricao: descricao.trim(),
-        cenaRotulo: cena.rotulo,
-        provedor,
-        modelo: modelo.trim(),
+        descricao: nome.trim() || dados.produtos[fotoProdutoId]?.nome || 'Produto',
+        cenaRotulo: personalizado ? 'Pedido personalizado' : estilo === 'branco' ? (padraoProprio ? 'Meu padrão' : 'Fundo branco') : ESTILOS.find((e) => e.id === estilo)?.rotulo,
+        provedor: con.servico,
+        servico: hostDe(con.baseUrl),
+        modelo: con.modelo,
         produtoId: fotoProdutoId || params?.produtoId || null,
       })
-      setResultado({ id, url: dataUrl })
-      setRevisando(false)
-      gravarChave(provedor, chave.trim())
-      toast('Imagem gerada e salva em Minhas imagens')
+      setResultado({ id, url: dataUrl, original: r.dataUrl })
+      toast('Imagem pronta e salva em Minhas imagens')
+      setTimeout(() => {
+        if (window.innerWidth <= 1100) resultadoRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      }, 80)
     } catch (e) {
-      setErro(e.message || 'Não foi possível gerar a imagem.')
+      setErro({ texto: e.message || 'Não foi possível gerar a imagem.', detalhe: e.detalhe || '' })
     } finally {
       setGerando(false)
     }
+  }
+
+  const baixarResultado = async () => {
+    const img = resultado.original || resultado.url
+    const r = await baixarArquivo(`foto-${nomeArquivo(nome || 'produto')}.${extensao(img)}`, dataUrlParaBlob(img)).catch((e) => toast(e.message, 'bad'))
+    if (r === 'salvo') toast('Imagem pronta')
   }
 
   const excluir = async (m) => {
@@ -197,19 +218,40 @@ export default function ImagensIA({ params }) {
     if (resultado?.id === m.id) setResultado(null)
   }
 
+  const abrirConfig = () => ir('conta', { secao: 'ia' })
+
   return (
     <div className="page">
       <div className="page-head">
         <div>
           <span className="label">Imagens com IA</span>
-          <h1>Seu produto em outra cena</h1>
-          <p>Mande a foto da peça, descreva o produto e escolha o ambiente. A IA monta uma foto de vitrine para o catálogo e os anúncios.</p>
+          <h1>Foto de anúncio com IA</h1>
+          <p>Mande a foto da peça: a IA devolve a mesma peça em fundo branco (ou em outra cena), pronta para o anúncio e o catálogo.</p>
         </div>
       </div>
 
-      {noClaude && (
+      {noClaude ? (
         <Aviso tipo="warn">
-          Dentro do Claude o app não consegue se conectar ao Google ou à OpenAI, então a geração fica desligada aqui. Na versão instalada no seu domínio ela funciona com a sua chave. Minhas imagens e a troca de foto do catálogo funcionam normalmente.
+          Dentro do Claude o app não consegue se conectar a serviços de IA, então a geração fica desligada aqui. No app do iPhone/iPad e na versão do seu domínio ela funciona com a sua chave. Minhas imagens e a troca de foto do catálogo funcionam normalmente.
+        </Aviso>
+      ) : con.chave ? (
+        <div className="card ia-conexao">
+          <Icon nome="ia" />
+          <div className="grow small">
+            <span className="strong">IA conectada:</span> {hostDe(con.baseUrl)} · <span className="num">{con.modelo}</span>
+          </div>
+          <Btn tamanho="sm" icone="ajustes" onClick={abrirConfig}>
+            Trocar
+          </Btn>
+        </div>
+      ) : (
+        <Aviso tipo="warn">
+          <div className="row between" style={{ gap: 8 }}>
+            <span>Para gerar imagens, cadastre a chave da sua IA em Configurações.</span>
+            <Btn tamanho="sm" variante="primary" icone="ajustes" onClick={abrirConfig}>
+              Cadastrar chave
+            </Btn>
+          </div>
         </Aviso>
       )}
 
@@ -219,7 +261,7 @@ export default function ImagensIA({ params }) {
             <div className="card-head" style={{ marginBottom: 0 }}>
               <div>
                 <h3>1. Foto da peça</h3>
-                <p>JPG, PNG ou WebP até 12 MB, com a peça inteira e fundo simples.</p>
+                <p>JPG, PNG ou WebP até 12 MB, com a peça inteira.</p>
               </div>
             </div>
             <details className="more">
@@ -238,7 +280,7 @@ export default function ImagensIA({ params }) {
               <SeletorArquivo onArquivo={escolherFoto}>
                 <Icon nome="subir" />
                 <span className="strong small">{foto ? 'Trocar foto' : 'Enviar foto'}</span>
-                <span className="tiny muted">Clique ou arraste aqui</span>
+                <span className="tiny muted">Toque ou arraste aqui</span>
               </SeletorArquivo>
               <Selecao
                 rotulo="Ou use a foto de um produto"
@@ -248,7 +290,7 @@ export default function ImagensIA({ params }) {
                   setFotoProdutoId(v)
                   setFoto(null)
                   setResultado(null)
-                  if (v && !descricao) setDescricao(dados.produtos[v]?.nome || '')
+                  if (v && !nome.trim()) setNome(dados.produtos[v]?.nome || '')
                 }}
                 opcoes={comFoto.map((p) => ({ valor: p.id, rotulo: p.nome }))}
               />
@@ -262,91 +304,78 @@ export default function ImagensIA({ params }) {
           </section>
 
           <section className="card stack">
-            <h3>2. Produto e cena</h3>
-            <Texto rotulo="Descreva o produto de forma simples" valor={descricao} onMuda={setDescricao} maxLength={160} placeholder="Ex.: luminária geométrica com base azul" />
-            <Field rotulo="Cena">
-              <div className="chip-row">
-                {CENAS_IA.map((c) => (
-                  <button key={c.id} type="button" className="chip" aria-pressed={cenaId === c.id} onClick={() => setCenaId(c.id)}>
-                    {c.rotulo}
-                  </button>
-                ))}
-                <button type="button" className="chip" aria-pressed={cenaId === 'livre'} onClick={() => setCenaId('livre')}>
-                  Descrever outra
+            <h3>2. Como a foto deve ficar</h3>
+            <div className="chip-row" role="group" aria-label="Estilo da foto">
+              {ESTILOS.map((e) => (
+                <button key={e.id} type="button" className="chip" aria-pressed={estilo === e.id} onClick={() => escolherEstilo(e.id)}>
+                  {rotuloEstilo(e)}
                 </button>
+              ))}
+            </div>
+            <Texto rotulo="Pedido para a IA" multilinha rows={8} valor={pedido} onMuda={setPedido} maxLength={2000} dica="Pode editar à vontade. As cenas acima trocam o texto." />
+            {(pedido.trim() !== padrao.trim() || pedido.trim() !== PROMPT_PADRAO) && (
+              <div className="row" style={{ gap: 16 }}>
+                {pedido.trim() !== padrao.trim() && (
+                  <button type="button" className="linklike small" onClick={salvarPadrao}>
+                    Salvar como padrão
+                  </button>
+                )}
+                {pedido.trim() !== PROMPT_PADRAO && (
+                  <button
+                    type="button"
+                    className="linklike small muted"
+                    onClick={() => {
+                      setEstilo('branco')
+                      setPedido(PROMPT_PADRAO)
+                    }}
+                  >
+                    Voltar ao texto original
+                  </button>
+                )}
               </div>
-            </Field>
-            {cenaId === 'livre' && <Texto rotulo="Descreva a cena" multilinha valor={cenaLivre} onMuda={setCenaLivre} maxLength={400} placeholder="Ex.: em cima de um aparador de madeira escura, com uma planta ao lado e luz de fim de tarde" />}
+            )}
+            <Texto rotulo="Nome do produto (opcional)" valor={nome} onMuda={setNome} maxLength={120} placeholder="Ex.: polvo articulado roxo" dica="Ajuda a IA e dá nome à imagem em Minhas imagens." />
           </section>
 
-          <section className="card stack">
-            <div className="card-head" style={{ marginBottom: 0 }}>
-              <div>
-                <h3>3. Provedor e chave</h3>
-                <p>Você usa a sua conta. A chave fica só neste navegador e não vai para o banco de dados.</p>
-              </div>
-            </div>
-            <Seg valor={provedor} onMuda={setProvedor} rotulo="Provedor" opcoes={PROVEDORES.map((p) => ({ valor: p.valor, rotulo: p.rotulo }))} />
-            <div className="grid-2">
-              <Texto rotulo="Chave da API" type="password" autoComplete="off" valor={chave} onMuda={setChave} placeholder={provedor === 'openai' ? 'sk-...' : 'AIza...'} />
-              <Texto rotulo="Modelo" valor={modelo} onMuda={setModelo} dica={`Padrão: ${prov?.modeloPadrao}`} />
-            </div>
-            <div className="row between">
-              <a className="small" href={provedor === 'openai' ? 'https://platform.openai.com/api-keys' : 'https://aistudio.google.com/apikey'} target="_blank" rel="noopener noreferrer">
-                Onde pego a chave? <Icon nome="externo" tamanho={13} />
-              </a>
-              <Btn tamanho="sm" onClick={salvarConfig}>
-                Salvar configuração
-              </Btn>
-            </div>
-          </section>
-
-          {!revisando ? (
-            <Btn variante="primary" icone="ia" disabled={!pronto} onClick={() => setRevisando(true)}>
-              Revisar antes de gerar
+          <div className="stack-sm">
+            <Btn variante="primary" icone="ia" bloco disabled={!pronto || gerando} onClick={gerar}>
+              {gerando ? 'Gerando… pode levar até 2 minutos' : 'Gerar imagem'}
             </Btn>
-          ) : (
-            <section className="card stack" style={{ borderColor: 'var(--accent)' }}>
-              <h3>Confira antes de gerar</h3>
-              <div className="row top">
-                {fotoBase && <img src={fotoBase} alt="" style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 8 }} />}
-                <div className="stack-sm grow">
-                  <span>
-                    <strong>Produto:</strong> {descricao}
-                  </span>
-                  <span>
-                    <strong>Cena:</strong> {cena?.rotulo}
-                  </span>
-                  <span className="small muted">
-                    {prov?.rotulo} · {modelo} · custo aproximado: {prov?.custo}, cobrado na sua conta do provedor.
-                  </span>
+            {!noClaude && falta && <span className="small warn-text">{falta}</span>}
+            {!noClaude && !falta && (
+              <span className="tiny muted">A foto e o pedido vão para {hostDe(con.baseUrl)} e o custo é cobrado na sua conta do serviço. A IA pode mudar detalhes: compare com a foto original antes de anunciar.</span>
+            )}
+            {erro && (
+              <Aviso tipo="bad">
+                <div className="stack-sm">
+                  <span>{erro.texto}</span>
+                  {erro.detalhe && <span className="tiny">Detalhe: {erro.detalhe}</span>}
                 </div>
-              </div>
-              <Aviso>A foto e a descrição vão para o provedor escolhido ao confirmar. A IA pode alterar detalhes: compare com a foto original antes de usar em anúncios.</Aviso>
-              {erro && <Aviso tipo="bad">{erro}</Aviso>}
-              <div className="actions">
-                <Btn variante="primary" icone="ia" disabled={gerando || noClaude || !chave.trim()} onClick={gerar}>
-                  {gerando ? 'Gerando… pode levar até 1 minuto' : 'Gerar imagem'}
-                </Btn>
-                <Btn variante="ghost" onClick={() => setRevisando(false)} disabled={gerando}>
-                  Voltar
-                </Btn>
-              </div>
-              {!chave.trim() && !noClaude && <span className="small warn-text">Informe a chave da API no passo 3.</span>}
-            </section>
-          )}
+              </Aviso>
+            )}
+          </div>
         </div>
 
-        <div className="sticky stack">
+        <div className="sticky stack" ref={resultadoRef}>
           <section className="card stack">
             <h3>Antes e depois</h3>
             <div className="compare">
               <figure>
-                <div className="ph layers-bg">{fotoBase ? <img src={fotoBase} alt="Foto original" /> : <span className="tiny muted">Sem foto</span>}</div>
+                <div className="ph layers-bg">{fotoBase ? <img src={fotoBase} alt="Foto original" /> : <div className="ph-centro tiny muted">Sem foto</div>}</div>
                 <figcaption className="tiny muted">Foto original</figcaption>
               </figure>
               <figure>
-                <div className="ph layers-bg">{gerando ? <div className="spin" /> : resultado ? <img src={resultado.url} alt="Imagem gerada" /> : <span className="tiny muted">O resultado aparece aqui</span>}</div>
+                <div className="ph layers-bg">
+                  {gerando ? (
+                    <div className="ph-centro">
+                      <div className="spin" />
+                    </div>
+                  ) : resultado ? (
+                    <img src={resultado.original || resultado.url} alt="Imagem gerada" />
+                  ) : (
+                    <div className="ph-centro tiny muted">O resultado aparece aqui</div>
+                  )}
+                </div>
                 <figcaption className="tiny muted">Com IA</figcaption>
               </figure>
             </div>
@@ -355,16 +384,10 @@ export default function ImagensIA({ params }) {
                 <Btn variante="primary" icone="link" onClick={() => setAssociar(resultado.id)}>
                   Associar a um produto
                 </Btn>
-                <Btn
-                  icone="baixar"
-                  onClick={async () => {
-                    const r = await baixarArquivo(`imagem-${nomeArquivo(descricao)}.jpg`, dataUrlParaBlob(resultado.url)).catch((e) => toast(e.message, 'bad'))
-                    if (r === 'salvo') toast('Imagem pronta')
-                  }}
-                >
+                <Btn icone="baixar" onClick={baixarResultado}>
                   Baixar
                 </Btn>
-                <Btn variante="ghost" icone="reabrir" onClick={() => setRevisando(true)}>
+                <Btn variante="ghost" icone="reabrir" onClick={gerar} disabled={!pronto || gerando}>
                   Gerar outra versão
                 </Btn>
               </div>

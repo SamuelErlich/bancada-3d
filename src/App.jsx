@@ -34,7 +34,7 @@ const PAGINAS = {
   clientes: { titulo: 'Clientes', icone: 'clientes', C: Clientes },
   planilhas: { titulo: 'Planilhas', icone: 'planilha', C: Planilhas },
   negocio: { titulo: 'Meu negócio', icone: 'negocio', C: Negocio },
-  conta: { titulo: 'Minha conta', icone: 'conta', C: Conta },
+  conta: { titulo: 'Configurações', icone: 'ajustes', C: Conta },
   ajuda: { titulo: 'Ajuda', icone: 'ajuda', C: Ajuda },
 }
 

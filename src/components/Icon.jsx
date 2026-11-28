@@ -51,6 +51,7 @@ const P = {
   sacola: 'M5 8h14l-1.2 12.5H6.2zM9 10.5V7a3 3 0 0 1 6 0v3.5',
   cartao: 'M3 6h18v12H3zM3 10h18M6.5 14.5h4',
   recibo: 'M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21zM9 8h6M9 12h6M9 16h3',
+  ajustes: 'M4 6h9M17 6h3M17 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM4 12h3M11 12h9M11 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM4 18h11M19 18h1M19 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
 }
 
 export default function Icon({ nome, tamanho = 18, cor, titulo, preenchido = false, className }) {

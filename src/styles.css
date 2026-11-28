@@ -128,7 +128,7 @@
   --overlay: rgb(0 0 0 / 62%);
   color-scheme: dark;
 }
-/* Escolha feita dentro do app (Minha conta → Aparência) vence o tema do sistema. */
+/* Escolha feita dentro do app (Configurações → Aparência) vence o tema do sistema. */
 :root[data-aparencia="claro"] {
   --bg: #e8edef;
   --surface: #ffffff;
@@ -870,12 +870,23 @@ button.list-item:hover { border-color: var(--line-strong); background: var(--sur
 /* ---------- Imagens ---------- */
 .img-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
 .img-tile { border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; background: var(--surface); display: flex; flex-direction: column; min-width: 0; }
-.img-tile .ph { aspect-ratio: 1; max-width: 100%; background: var(--surface-3); }
-.img-tile .ph img { width: 100%; height: 100%; object-fit: cover; }
+/* Fotos quadradas sem aspect-ratio (Safari do iPadOS 15/16): a altura vem do padding e o conteúdo fica por cima. */
+.img-tile .ph, .compare .ph { position: relative; width: 100%; height: 0; padding-bottom: 100%; overflow: hidden; background-color: var(--surface-3); }
+.compare .ph { border-radius: var(--radius-sm); border: 1px solid var(--line); }
+.img-tile .ph > img, .compare .ph > img, .ph-centro { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.img-tile .ph > img { object-fit: cover; }
+.compare .ph > img { object-fit: contain; }
+.ph-centro { display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; }
 .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .compare figure { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.compare .ph { aspect-ratio: 1; max-width: 100%; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-3); border: 1px solid var(--line); display: grid; place-items: center; }
-.compare .ph img { width: 100%; height: 100%; object-fit: contain; }
+/* Seções abertas por atalho (ex.: Configurações → Imagens com IA): o título não fica atrás da barra do topo */
+[id^="secao-"] { scroll-margin-top: calc(72px + env(safe-area-inset-top, 0px)); }
+/* Imagens com IA e Configurações */
+.ia-conexao { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.ia-conexao > .grow { overflow-wrap: anywhere; }
+.campo-chave { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.campo-chave .input { flex: 1 1 auto; min-width: 0; font-family: var(--font-mono); }
+.lista-modelos { max-height: 220px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .drop {
   border: 1.5px dashed var(--line-strong);
   border-radius: var(--radius);

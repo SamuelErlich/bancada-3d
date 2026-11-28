@@ -27,10 +27,10 @@ Se algo impedir a abertura, o app mostra o motivo na tela (nunca fica em branco)
 | Pedidos | Do orçamento aprovado ou direto do catálogo. Confirmado → Em preparo → Pronto → Entregue, corrigir etapa, reabrir, cancelar, recebimentos (sinal e restante), devoluções, prazos, atrasados, aviso por WhatsApp, histórico. |
 | Venda presencial | Balcão, loja ou feira: o cliente paga na hora e a venda não vira pedido. Toque nos produtos (ou busque pelo SKU e aperte Enter), item avulso, desconto em R$ ou %, Dinheiro com troco, Pix, débito, crédito em parcelas, pagamento dividido, cliente opcional (consumidor final), local/evento, nota fiscal emitida ou não, comprovante em PDF de 80 mm e por WhatsApp, caixa do dia, cancelar (devolução ou lançamento errado) e numeração própria (V-0001). Entra direto no financeiro. |
 | Clientes | Cadastro, observação interna, histórico de pedidos, compras presenciais e orçamentos, arquivar. |
-| Imagens com IA | Foto da peça + descrição + cena → imagem de vitrine (Google Gemini ou OpenAI, com a sua chave). Minhas imagens e associação ao catálogo. |
+| Imagens com IA | Foto da peça → foto de anúncio em fundo branco (pedido pronto, editável e que pode virar o seu padrão) ou em outra cena. Usa a chave cadastrada em Configurações. Minhas imagens e associação ao catálogo. |
 | Planilhas | Excel (.xlsx) com moeda, datas e números de verdade, filtro nos títulos e totais que respeitam o filtro. Financeiro por período para a contabilidade: resumo (por mês, por forma de pagamento e com/sem nota fiscal), movimentações, caixa por dia, pedidos, vendas presenciais (devoluções negativas na data da devolução), cancelados, itens vendidos, a receber, orçamentos, custos fixos. Materiais e estoque: exportar, tabela modelo e importar (.xlsx, .xls, .ods ou .csv) com conferência antes de salvar. |
 | Meu negócio | Dados e logo do orçamento, tarifa de energia, valor da hora, imposto, markups, custos fixos, canais de venda e taxas, condições padrão, prefixo do SKU. |
-| Minha conta | Aparência (claro/escuro/sistema), backup completo (.json), restaurar backup, planilha de clientes e pedidos, apagar exemplos, instalação na tela inicial. |
+| Configurações | Aparência (claro/escuro/sistema), chave da IA para imagens (OpenAI ou compatível, com endereço/Base URL editável para chaves compradas em lojas, ou Google Gemini; modelo e “Salvar e testar”), backup completo (.json), restaurar backup, planilha de clientes e pedidos, apagar exemplos, instalação na tela inicial. |
 
 ## Publicar no seu domínio (sem programar)
 
@@ -51,7 +51,7 @@ A pasta `dist/` já vem pronta. Envie estes arquivos para a mesma pasta do servi
 - Use https (SSL ativo) para o botão de instalar aparecer no celular e no computador.
 - O app abre em `https://seudominio.com.br/bancada/`.
 
-Os dados ficam no navegador de quem usa (IndexedDB). Para levar para outro aparelho: Minha conta → Exportar backup → no outro aparelho, Restaurar um backup.
+Os dados ficam no navegador de quem usa (IndexedDB). Para levar para outro aparelho: Configurações → Exportar backup → no outro aparelho, Restaurar um backup.
 
 ## App para iPhone e iPad (iOS)
 
@@ -123,7 +123,7 @@ Tem Mac com Xcode 26? Pode compilar nele também. Abra o Terminal na pasta do pr
 4. Nesse terminal, digite `npm install` e aperte Enter. Espere terminar (baixa o Vite e o React). Só na primeira vez (e de novo se o `package.json` mudar numa atualização).
 5. No mesmo terminal, digite `npm run dev` e aperte Enter. Abra no navegador o endereço que aparecer (normalmente `http://localhost:5173`). Cada arquivo salvo atualiza a tela na hora. Para parar, aperte Ctrl+C nesse terminal.
 6. Para gerar os arquivos de publicação, no mesmo terminal (com o `dev` parado), digite `npm run build` e aperte Enter. A pasta `dist/` é recriada com o app novo e o `ABRIR-O-APP.html` é atualizado junto.
-7. Para conferir o motor de preço, as planilhas, a venda presencial e o armazenamento do app, digite `npm test` e aperte Enter. Devem aparecer quatro linhas com “todos os testes passaram”.
+7. Para conferir o motor de preço, as planilhas, a venda presencial, o armazenamento do app e as imagens com IA, digite `npm test` e aperte Enter. Devem aparecer cinco linhas com “todos os testes passaram”.
 
 ## Onde fica cada coisa no código
 
@@ -141,7 +141,9 @@ Tem Mac com Xcode 26? Pode compilar nele também. Abra o Terminal na pasta do pr
 | `src/lib/materiais.js` | Estoque, exportação de materiais, tabela modelo e as regras da importação (colunas reconhecidas, números com vírgula, kg → g, cor e tipo pelo nome). |
 | `src/components/ImportarMateriais.jsx` | Tela de importação com a conferência (novo, atualiza, sem mudança, erro). |
 | `src/pages/Planilhas.jsx` | Tela Planilhas. |
-| `src/lib/ia.js` | Geração de imagem (Gemini / OpenAI). |
+| `src/lib/ia.js` | Imagens com IA: endereço (Base URL), chave no aparelho, pedido padrão de fundo branco, os jeitos de pedir a imagem (edição de imagem, ferramenta de imagem, chat com imagem e Gemini), teste de conexão e mensagens de erro (testado em `tests/ia.test.mjs`). |
+| `src/lib/httpNativo.js` | No app do iPhone/iPad, os pedidos da IA saem pela rede do aparelho (sem bloqueio de CORS e com tempo de espera longo). |
+| `src/components/ConfigIA.jsx` | Configurações → Imagens com IA (serviço, Base URL, chave, modelo, avançado, “Salvar e testar”). |
 | `src/lib/storage.js` | Onde os dados são salvos (conta do Claude, navegador ou memória), com tempo-limite e plano B para nunca travar a abertura. |
 | `src/components/Protecao.jsx` | Se uma tela quebrar, mostra o erro em vez de deixar a página em branco. |
 | `index.html` | Entrada do código. Tem a tela "Abrindo…" e o aviso que aparece se o app não carregar. |
@@ -163,4 +165,13 @@ Tem Mac com Xcode 26? Pode compilar nele também. Abra o Terminal na pasta do pr
 
 ## Imagens com IA
 
-Use a sua chave do Google AI Studio (Gemini) ou da OpenAI em Imagens com IA → Provedor e chave. A chave fica só no navegador. Dentro do Claude a geração fica desligada (o ambiente não deixa a página falar com serviços externos); no seu domínio ela funciona.
+1. Em **Configurações → Imagens com IA**, escolha o serviço:
+   - **OpenAI ou compatível**: chave da OpenAI ou chave comprada em loja. Para chave de loja, cole em **Endereço da API (Base URL)** o endereço que a loja passou (normalmente termina em `/v1`, por exemplo `https://sualoja.com/v1`). Vazio usa o endereço oficial da OpenAI.
+   - **Google Gemini**: chave do Google AI Studio.
+2. Cole a chave (o botão **Mostrar** deixa conferir) e toque em **Salvar e testar**. O app mostra os modelos da sua chave: toque num modelo de imagem (por exemplo `gpt-image-1`) para usar.
+3. Em **Imagens com IA**, envie a foto da peça. O pedido já vem pronto para foto de anúncio em fundo branco, mantendo a peça igual à foto; dá para editar, trocar de cena e salvar o seu texto como padrão. Toque em **Gerar imagem**.
+
+- A chave fica guardada só no aparelho (ou navegador) e não vai no backup. O custo de cada imagem é cobrado na conta do serviço.
+- Para gerar imagem, o modelo precisa gerar imagem. Se a chave só tiver modelos de texto, o app avisa no teste e no erro.
+- **Avançado** (só OpenAI ou compatível): o jeito de pedir a imagem (automático, edição de imagem `/images/edits`, ferramenta de imagem `/responses` ou chat com imagem `/chat/completions`) e a qualidade dos modelos gpt-image.
+- No app do iPhone/iPad os pedidos saem pela rede do aparelho, então funcionam com qualquer loja. No navegador, a loja precisa aceitar pedidos feitos por página da web (CORS). Dentro do Claude a geração fica desligada (o ambiente não deixa a página falar com serviços externos).

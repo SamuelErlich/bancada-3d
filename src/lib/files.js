@@ -117,6 +117,12 @@ function carregarImagem(src) {
   })
 }
 
+/** Largura ÷ altura de uma imagem (data URL ou endereço). */
+export async function proporcaoDaImagem(src) {
+  const img = await carregarImagem(src)
+  return img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 1
+}
+
 /**
  * Reduz a imagem para caber no armazenamento (lado maior e tamanho máximo do texto base64).
  * Mantém PNG quando a imagem tem transparência e cabe; senão usa JPEG.
