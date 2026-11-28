@@ -188,6 +188,9 @@ const TOPICOS = [
         p: 'Deu erro ao gerar. O que conferir?',
         r: [
           '“A chave foi recusada”: confira a chave e o saldo. “Endereço não encontrado” ou “página da web”: confira a Base URL (normalmente termina em /v1).',
+          '“A loja não libera gerar imagem com o modelo de texto”: escolha um modelo de imagem da sua chave (ex.: gpt-image-2) em Configurações → “Salvar e testar”.',
+          '“O pacote não tem geração de imagem liberada” (ou “Imagem bloqueada no seu pacote” no teste): a chave funciona, mas a loja desligou imagem no seu pacote. Só a loja resolve: peça para liberar imagens no pacote ou trocar por um pacote com imagem. A recusa acontece antes de gerar.',
+          '“Conexão cortada (erro 524)”: a loja demorou mais de 100 segundos e a conexão caiu no caminho, mas a imagem pode ter sido cobrada. Confira o saldo antes de tentar de novo; se repetir, use a qualidade Média em Configurações → Avançado (fica mais rápida). Enquanto gera, deixe o app aberto e a tela ligada.',
           '“Respondeu sem imagem”: o modelo escolhido não gera imagem. Em Configurações, toque em “Salvar e testar” e escolha um modelo de imagem.',
           'Em Configurações → Avançado dá para escolher o jeito de pedir a imagem, se o automático não funcionar com o seu serviço.',
         ],

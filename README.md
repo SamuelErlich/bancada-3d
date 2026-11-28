@@ -168,10 +168,11 @@ Tem Mac com Xcode 26? Pode compilar nele também. Abra o Terminal na pasta do pr
 1. Em **Configurações → Imagens com IA**, escolha o serviço:
    - **OpenAI ou compatível**: chave da OpenAI ou chave comprada em loja. Para chave de loja, cole em **Endereço da API (Base URL)** o endereço que a loja passou (normalmente termina em `/v1`, por exemplo `https://sualoja.com/v1`). Vazio usa o endereço oficial da OpenAI.
    - **Google Gemini**: chave do Google AI Studio.
-2. Cole a chave (o botão **Mostrar** deixa conferir) e toque em **Salvar e testar**. O app mostra os modelos da sua chave: toque num modelo de imagem (por exemplo `gpt-image-1`) para usar.
+2. Cole a chave (o botão **Mostrar** deixa conferir) e toque em **Salvar e testar**. O app mostra os modelos da sua chave: toque num modelo de imagem (por exemplo `gpt-image-2`) para usar. O teste é grátis: confere a chave, lista os modelos e, quando o serviço informa, avisa se a loja bloqueou imagem no seu pacote (consulta com um pedido de imagem vazio e inválido, que é recusado sem gerar).
 3. Em **Imagens com IA**, envie a foto da peça. O pedido já vem pronto para foto de anúncio em fundo branco, mantendo a peça igual à foto; dá para editar, trocar de cena e salvar o seu texto como padrão. Toque em **Gerar imagem**.
 
 - A chave fica guardada só no aparelho (ou navegador) e não vai no backup. O custo de cada imagem é cobrado na conta do serviço.
-- Para gerar imagem, o modelo precisa gerar imagem. Se a chave só tiver modelos de texto, o app avisa no teste e no erro.
+- Para gerar imagem, o modelo precisa gerar imagem. Se a chave só tiver modelos de texto, o app avisa no teste e no erro. Algumas lojas liberam imagem só nos modelos de imagem (com modelo de texto respondem “Image generation is not enabled for this group”): o app avisa e manda escolher um modelo de imagem.
+- Os modelos gpt-image vão em fluxo (stream, com 2 prévias): imagem em alta leva de 1 a 3 minutos e lojas atrás do Cloudflare cortam a conexão parada por 100 segundos (erro 524, com a imagem cobrada). No fluxo os dados vão chegando e a imagem chega inteira. Se a loja não aceitar o fluxo, o app repete sem ele. Enquanto gera, a tela mostra o tempo; deixe o app aberto.
 - **Avançado** (só OpenAI ou compatível): o jeito de pedir a imagem (automático, edição de imagem `/images/edits`, ferramenta de imagem `/responses` ou chat com imagem `/chat/completions`) e a qualidade dos modelos gpt-image.
 - No app do iPhone/iPad os pedidos saem pela rede do aparelho, então funcionam com qualquer loja. No navegador, a loja precisa aceitar pedidos feitos por página da web (CORS). Dentro do Claude a geração fica desligada (o ambiente não deixa a página falar com serviços externos).

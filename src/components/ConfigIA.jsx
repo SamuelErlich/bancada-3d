@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useStore, useToast } from '../store.jsx'
 import { Aviso, Btn, Field, Seg, Selecao, Texto } from './ui.jsx'
 import Icon from './Icon.jsx'
-import { METODOS, QUALIDADES, SERVICOS, conexaoSalva, gravarChave, hostDe, lerChave, limparChave, normalizarBase, servicoDe, testarConexao } from '../lib/ia.js'
+import { METODOS, QUALIDADES, SERVICOS, conexaoSalva, gravarChave, hostDe, lerChave, limparChave, modeloDeImagem, normalizarBase, servicoDe, testarConexao } from '../lib/ia.js'
 import { dentroDoClaude } from '../lib/storage.js'
 import { plural } from '../lib/format.js'
 
@@ -171,6 +171,20 @@ export default function ConfigIA() {
           <Aviso tipo="ok">
             Conectado a {hostDe(efetiva)}: a chave funciona ({plural(teste.modelos.length, 'modelo', 'modelos')}).
           </Aviso>
+          {teste.permissaoImagem === 'bloqueada' && (
+            <Aviso tipo="bad">
+              Imagem bloqueada no seu pacote: a loja não liberou geração de imagem para esta chave, então os pedidos de imagem vão ser recusados. Peça à loja para liberar imagens no seu pacote (ou trocar por um pacote com imagem) e toque em “Salvar e testar” de novo.
+            </Aviso>
+          )}
+          {teste.permissaoImagem === 'sem-modelo' && (
+            <Aviso tipo="warn">O modelo de imagem “{teste.modeloSondado}” aparece na lista, mas o serviço disse que ele não está disponível para a sua chave.</Aviso>
+          )}
+          {teste.permissaoImagem === 'verificar' && (
+            <Aviso tipo="warn">A OpenAI pede para verificar a sua organização antes de gerar imagens: platform.openai.com → Settings → Organization → General → “Verify Organization”.</Aviso>
+          )}
+          {teste.imagem.length > 0 && !modeloDeImagem(form.modelo) && teste.permissaoImagem !== 'bloqueada' && (
+            <Aviso tipo="warn">O modelo “{form.modelo}” é de texto, e algumas lojas não deixam modelo de texto gerar imagem. Para as fotos, toque num modelo de imagem abaixo.</Aviso>
+          )}
           {!teste.imagem.length && (
             <Aviso tipo="warn">Nenhum modelo de imagem na lista desta chave. Para gerar imagem, o serviço precisa liberar um modelo de imagem (ex.: gpt-image-1). Dá para tocar num modelo da lista e testar.</Aviso>
           )}
@@ -194,6 +208,7 @@ export default function ConfigIA() {
               {todos ? 'Mostrar só os de imagem' : `Ver todos os modelos (${teste.modelos.length})`}
             </button>
           )}
+          <p className="tiny muted">O teste é grátis: confere a chave, a lista de modelos e, quando o serviço informa, se a imagem está liberada no seu pacote. Nada é gerado nem cobrado.</p>
         </div>
       )}
       <p className="tiny muted">O custo de cada imagem é cobrado na sua conta do serviço.</p>

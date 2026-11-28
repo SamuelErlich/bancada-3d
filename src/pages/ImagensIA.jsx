@@ -123,12 +123,21 @@ export default function ImagensIA({ params, ir }) {
   const [estilo, setEstilo] = useState('branco')
   const [pedido, setPedido] = useState(padrao)
   const [gerando, setGerando] = useState(false)
+  const [segundos, setSegundos] = useState(0)
   const [resultado, setResultado] = useState(null)
   const [erro, setErro] = useState(null)
   const [associar, setAssociar] = useState(null)
   const resultadoRef = useRef(null)
   const fotoDoProduto = useImagem(fotoProdutoId ? dados.produtos[fotoProdutoId]?.fotoId : null)
   const fotoBase = foto || fotoDoProduto
+
+  // relógio enquanto gera (imagem em alta leva de 1 a 3 minutos)
+  useEffect(() => {
+    if (!gerando) return undefined
+    setSegundos(0)
+    const t = setInterval(() => setSegundos((s) => s + 1), 1000)
+    return () => clearInterval(t)
+  }, [gerando])
 
   const historico = useMemo(
     () => Object.values(dados.midias).filter((m) => m.origem === 'ia').sort((a, b) => (b.criadoEm || 0) - (a.criadoEm || 0)),
@@ -339,10 +348,11 @@ export default function ImagensIA({ params, ir }) {
 
           <div className="stack-sm">
             <Btn variante="primary" icone="ia" bloco disabled={!pronto || gerando} onClick={gerar}>
-              {gerando ? 'Gerando… pode levar até 2 minutos' : 'Gerar imagem'}
+              {gerando ? `Gerando… ${Math.floor(segundos / 60)}:${String(segundos % 60).padStart(2, '0')}` : 'Gerar imagem'}
             </Btn>
+            {gerando && <span className="small muted">Imagem em alta qualidade leva de 1 a 3 minutos. Deixe o app aberto e a tela ligada até terminar.</span>}
             {!noClaude && falta && <span className="small warn-text">{falta}</span>}
-            {!noClaude && !falta && (
+            {!noClaude && !falta && !gerando && (
               <span className="tiny muted">A foto e o pedido vão para {hostDe(con.baseUrl)} e o custo é cobrado na sua conta do serviço. A IA pode mudar detalhes: compare com a foto original antes de anunciar.</span>
             )}
             {erro && (

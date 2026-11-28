@@ -238,11 +238,45 @@ function lerCorpo(r) {
   if (r && r.dados && typeof r.dados === 'object') return r.dados
   const t = typeof r?.dados === 'string' ? r.dados.trim() : ''
   if (!t) return {}
+  if (/event-stream/i.test(r.tipo || '') || /^(event|data):/m.test(t.slice(0, 300))) return lerSSE(t)
   try {
     return JSON.parse(t)
   } catch (e) {
     return { _texto: t }
   }
+}
+
+/**
+ * Resposta em fluxo (SSE: linhas "event: ..." e "data: {...}"), como o new-api manda quando o pedido
+ * vai com stream. Junta os eventos e devolve no formato normal: { data: [{ b64_json | url }] } com a
+ * imagem PRONTA (as prévias não valem), o objeto do /responses, ou { error }. Fluxo que acaba sem
+ * imagem e sem erro foi cortado no caminho: marca _cortado.
+ */
+export function lerSSE(texto) {
+  let pronta = null
+  let resposta = null
+  let erro = null
+  for (const linha of String(texto || '').split(/\r?\n/)) {
+    if (!/^data:/.test(linha)) continue
+    const d = linha.slice(5).trim()
+    if (!d || d === '[DONE]') continue
+    let j
+    try {
+      j = JSON.parse(d)
+    } catch (e) {
+      continue
+    }
+    const tipo = String((j && j.type) || '')
+    if (j.error || tipo === 'error' || tipo === 'upstream_error' || tipo === 'response.failed') erro = j.error || j.response?.error || { message: j.message || tipo }
+    else if (/\.completed$/.test(tipo) && (j.b64_json || j.url)) pronta = j
+    else if ((tipo === 'response.completed' || tipo === 'response.done') && j.response) resposta = j.response
+    else if (tipo === 'response.output_item.done' && j.item?.type === 'image_generation_call' && j.item.result) pronta = { b64_json: j.item.result }
+    else if (!tipo && Array.isArray(j.data) && j.data[0]) pronta = j.data[0]
+  }
+  if (pronta) return { data: [{ b64_json: pronta.b64_json, url: pronta.url }] }
+  if (resposta) return resposta
+  if (erro) return { error: typeof erro === 'string' ? { message: erro } : erro }
+  return { _texto: '', _cortado: true }
 }
 
 const ehPagina = (c) => typeof c?._texto === 'string' && /^<(!doctype|html|head|body)/i.test(c._texto)
@@ -263,12 +297,24 @@ function mensagemDe(c) {
 
 // recusa de rota ou recurso (vale tentar outro jeito de pedir)
 const RECUSA_DE_ROTA = /(not support|unsupported|invalid url|unknown url|no route|endpoint|not found|does not exist|tool|modalit|image_generation|not allowed|not available|isn't available|não (é )?suportad)/i
-// parâmetro opcional recusado (vale repetir sem os extras)
-const PARAM_RECUSADO = /(input_fidelity|output_format|output_compression|quality|size|modalities|tool_choice|unknown parameter|unrecognized|unexpected|extra (inputs|fields)|not permitted|additional propert)/i
+// parâmetro opcional recusado (vale repetir sem ele)
+const PARAM_RECUSADO = /(input_fidelity|output_format|output_compression|quality|size|modalities|tool_choice|\bstream\b|partial_images|unknown parameter|unrecognized|unexpected|extra (inputs|fields)|not permitted|additional propert)/i
+// parâmetros do fluxo (saem juntos)
+const FLUXO = ['stream', 'partial_images']
 
 // gateways (lojas de chave) costumam responder assim quando o plano não tem o modelo ou acabou o saldo
-const SEM_MODELO = /(无可用渠道|no available channel|model_not_found|model not found|模型.{0,12}不存在|not available for your (plan|group))/i
+const SEM_MODELO = /(无可用渠道|no available channel|model_not_found|model not found|模型.{0,12}不存在|无权访问模型|not available for your (plan|group))/i
 const SEM_SALDO = /(额度|余额|insufficient_quota|insufficient balance|quota exceeded|exceeded your current quota|saldo insuficiente)/i
+// a loja desligou a geração de imagem no grupo (pacote) da chave; a chave em si funciona.
+// Ex.: 403 "Image generation is not enabled for this group" (sub2api; a loja do usuário, um new-api, repassa).
+// Pode valer só para a ferramenta de imagem com modelo de texto, com os modelos de imagem liberados.
+const SEM_IMAGEM_NO_PACOTE = /(image generation is not (enabled|allowed|available)|not enabled for this group|(图片生成|生图|绘图).{0,10}(未开启|未启用|未开通|不支持|已禁用)|(未开启|未启用|未开通|不支持|禁止).{0,10}(图片生成|生图|绘图))/i
+// OpenAI oficial: gpt-image pede a organização verificada (403)
+const VERIFICAR_ORGANIZACAO = /(organization must be verified|verify organization)/i
+// 403 que é mesmo problema na chave (vencida, desativada, inválida)
+const CHAVE_RUIM = /(invalid|incorrect|expired|disabled|revoked|banned|suspended|inválid|expirad|desativad|bloquead|无效|过期|禁用)/i
+// rota de imagens chamada com modelo de texto
+const SO_MODELO_DE_IMAGEM = /requires an image model/i
 
 function erroHttp(status, c, x) {
   const msg = mensagemDe(c)
@@ -276,13 +322,31 @@ function erroHttp(status, c, x) {
   const codigo = String((c && c.error && c.error.code) || '')
   let texto
   let semModelo = false
-  if (ehPagina(c)) texto = 'O endereço respondeu com uma página da web, não com a API. Confira a Base URL (normalmente termina em /v1).'
-  else if (x.modelo && (SEM_MODELO.test(msg) || codigo === 'model_not_found')) {
+  let semPermissao = false
+  if (status === 524 || (ehPagina(c) && /\b524\b|timeout occurred/i.test(c._texto))) {
+    // Cloudflare na frente da loja corta a conexão parada por 100 s; a loja continua e cobra
+    texto = 'A loja demorou mais de 100 segundos para responder e a conexão foi cortada no caminho (erro 524). A imagem pode ter sido gerada e cobrada mesmo assim: confira o saldo antes de tentar de novo. Se repetir, use a qualidade Média em Configurações → Avançado (fica mais rápida).'
+  } else if (ehPagina(c) && status >= 500) texto = `O serviço está fora do ar ou demorou demais (erro ${status}). Tente de novo em instantes.`
+  else if (ehPagina(c)) texto = 'O endereço respondeu com uma página da web, não com a API. Confira a Base URL (normalmente termina em /v1).'
+  else if (SEM_IMAGEM_NO_PACOTE.test(msg)) {
+    // com modelo de texto, a loja pode bloquear só a ferramenta de imagem e liberar os modelos de imagem
+    texto =
+      x.modelo && !modeloDeImagem(x.modelo)
+        ? `A loja não libera gerar imagem com o modelo de texto “${x.modelo}”. Use um modelo de imagem da sua chave (ex.: gpt-image-2): em Configurações, toque em “Salvar e testar” e toque no modelo.${det}`
+        : `A chave funciona, mas o pacote dela não tem geração de imagem liberada. Peça à loja onde você comprou a chave para liberar imagens no seu pacote (ou trocar por um pacote com imagem) e tente de novo.${det}`
+    semPermissao = true
+  } else if (x.modelo && (SEM_MODELO.test(msg) || codigo === 'model_not_found')) {
     texto = `O serviço não tem o modelo “${x.modelo}” disponível para a sua chave.${det}`
     semModelo = true
   } else if (SEM_SALDO.test(msg) || codigo === 'insufficient_quota') texto = `Sem saldo na chave do serviço. Confira a sua conta.${det}`
-  else if (status === 401 || status === 403) texto = `A chave foi recusada pelo serviço. Confira se ela está certa, ativa e com saldo.${det}`
-  else if (status === 402) texto = `Sem saldo no serviço. Confira a sua conta.${det}`
+  else if (VERIFICAR_ORGANIZACAO.test(msg)) {
+    texto = 'A OpenAI pede para verificar a sua organização antes de usar este modelo de imagem: entre em platform.openai.com → Settings → Organization → General e toque em “Verify Organization”. Depois de verificar, a liberação pode levar uns 15 minutos.'
+    semPermissao = true
+  } else if (status === 401 || (status === 403 && CHAVE_RUIM.test(msg))) texto = `A chave foi recusada pelo serviço. Confira se ela está certa, ativa e com saldo.${det}`
+  else if (status === 403) {
+    texto = `A sua chave não tem permissão para este pedido no serviço. Confira com a loja ou no painel do serviço se o seu plano inclui este recurso.${det}`
+    semPermissao = true
+  } else if (status === 402) texto = `Sem saldo no serviço. Confira a sua conta.${det}`
   else if (status === 404 && x.modelo && /model/i.test(msg) && !/(url|endpoint|route|rota)/i.test(msg)) {
     texto = `O serviço não tem o modelo “${x.modelo}”.${det}`
     semModelo = true
@@ -291,11 +355,12 @@ function erroHttp(status, c, x) {
   else if (status === 413) texto = 'A foto ficou grande demais para o serviço. Tente uma foto menor.'
   else if (status === 429) texto = `Limite de uso ou saldo esgotado no serviço. Espere um pouco ou confira o saldo.${det}`
   else if (status >= 500) texto = `O serviço teve um problema (erro ${status}). Tente de novo em instantes.${det}`
+  else if (SO_MODELO_DE_IMAGEM.test(msg)) texto = `Esse jeito de pedir (edição de imagem) só aceita modelo de imagem (ex.: gpt-image-2). Escolha um modelo de imagem ou deixe “Como pedir a imagem” no Automático.${det}`
   else if (x.modelo && /model/i.test(msg) && /(not|invalid|unknown|unsupported|não)/i.test(msg)) texto = `O serviço não aceitou o modelo “${x.modelo}”.${det}`
   else texto = msg || `O serviço recusou o pedido (erro ${status}).`
   const e = new Error(texto)
   e.status = status
-  e.trocarJeito = !semModelo && ([404, 405, 415, 501].includes(status) || ((status === 400 || status === 422 || status < 300) && RECUSA_DE_ROTA.test(msg)))
+  e.trocarJeito = !semModelo && !semPermissao && ([404, 405, 415, 501].includes(status) || ((status === 400 || status === 422 || status < 300) && RECUSA_DE_ROTA.test(msg)))
   return e
 }
 
@@ -308,20 +373,35 @@ function semImagem(texto) {
 }
 
 function mensagemRede(e, host) {
-  if (e.rede === 'tempo') return 'O serviço demorou demais para responder. Tente de novo.'
+  if (e.rede === 'tempo') return 'O serviço demorou demais para responder (a imagem pode ter sido cobrada mesmo assim). Tente de novo.'
   const d = e.detalhe ? ` (${String(e.detalhe).slice(0, 140)})` : ''
   if (/App Transport|secure connection|conexão segura/i.test(e.detalhe || '')) return `O endereço precisa começar com https://.${d}`
   if (plataforma.nativo) return `Não foi possível conectar a ${host}. Confira a Base URL e a internet.${d}`
   return `Não foi possível conectar a ${host}. Confira a Base URL e a internet. Se estiver tudo certo, o serviço pode não aceitar pedidos feitos pelo navegador (no app do iPhone/iPad isso não acontece).`
 }
 
-/** Faz o pedido; se o serviço recusar um parâmetro opcional, repete uma vez sem os extras. */
-async function responder(x, rota, pedir, temExtras) {
-  let r = await pedir(true)
+/**
+ * Faz o pedido com os parâmetros opcionais (lista de nomes) e, se o serviço recusar algum, repete sem ele:
+ * tira os que a mensagem cita; recusa genérica tira primeiro os de qualidade (mantém o fluxo) e depois o
+ * fluxo. Recusa de parâmetro é rápida e não é cobrada. No máximo 3 repetições.
+ */
+async function responder(x, rota, pedir, opcionais = []) {
+  let ativos = [...opcionais]
+  let r = await pedir(ativos)
   let c = lerCorpo(r)
-  if (temExtras && (r.status === 400 || r.status === 422) && PARAM_RECUSADO.test(mensagemDe(c))) {
-    r = await pedir(false)
+  for (let i = 0; i < 3 && ativos.length && (r.status === 400 || r.status === 422); i++) {
+    const msg = mensagemDe(c)
+    if (!PARAM_RECUSADO.test(msg)) break
+    const citados = ativos.filter((p) => new RegExp(`\\b${p}\\b`, 'i').test(msg))
+    const qualidade = ativos.filter((p) => !FLUXO.includes(p))
+    let tirar = citados.length ? citados : qualidade.length ? qualidade : ativos
+    if (tirar.some((p) => FLUXO.includes(p))) tirar = tirar.concat(FLUXO)
+    ativos = ativos.filter((p) => !tirar.includes(p))
+    r = await pedir(ativos)
     c = lerCorpo(r)
+  }
+  if (c && c._cortado) {
+    throw Object.assign(new Error('A conexão terminou antes de a imagem ficar pronta (a loja pode ter cobrado mesmo assim). Tente de novo.'), { status: r.status })
   }
   const erroNoCorpo = c && c.error && !c.data && !c.output && !c.choices && !c.candidates
   if (r.status < 200 || r.status >= 300 || erroNoCorpo || ehPagina(c)) throw erroHttp(r.status, c, { ...x, rota })
@@ -364,16 +444,14 @@ async function imagemDe(valor, http) {
 async function pedirEdits(x) {
   const { mime, base64 } = separarDataUrl(x.foto)
   const ext = /png/.test(mime) ? 'png' : /webp/.test(mime) ? 'webp' : 'jpg'
+  // gpt-image: qualidade e tamanho escolhidos, e em fluxo (stream) com 2 prévias. Imagem em alta demora
+  // mais de 100 s, e loja atrás do Cloudflare corta a conexão parada nesse tempo (erro 524); no fluxo os
+  // dados vão chegando e a conexão fica de pé até a imagem ficar pronta.
   const extras = ehGptImage(x.modelo)
-    ? [
-        ['size', x.tamanho],
-        ['quality', x.qualidade],
-        ['input_fidelity', 'high'],
-        ['output_format', 'jpeg'],
-      ]
-    : []
+    ? { size: x.tamanho, quality: x.qualidade, input_fidelity: 'high', output_format: 'jpeg', stream: 'true', partial_images: '2' }
+    : {}
   const rota = '/images/edits'
-  const pedir = (comExtras) =>
+  const pedir = (ativos) =>
     x.http({
       url: x.base + rota,
       method: 'POST',
@@ -381,11 +459,11 @@ async function pedirEdits(x) {
       campos: [
         { nome: 'model', valor: x.modelo },
         { nome: 'prompt', valor: x.prompt },
-        ...(comExtras ? extras.map(([nome, valor]) => ({ nome, valor })) : []),
+        ...ativos.map((nome) => ({ nome, valor: extras[nome] })),
         { nome: 'image', arquivo: { base64, tipo: mime, nome: `produto.${ext}` } },
       ],
     })
-  const c = await responder(x, rota, pedir, extras.length > 0)
+  const c = await responder(x, rota, pedir, Object.keys(extras))
   const item = (Array.isArray(c.data) && c.data[0]) || {}
   const img = await imagemDe(item.b64_json || item.url, x.http)
   if (!img) throw semImagem('')
@@ -401,21 +479,26 @@ function textoDeResponses(c) {
 
 async function pedirResponses(x) {
   const rota = '/responses'
-  const corpo = (comExtras) => ({
-    model: x.modelo,
-    input: [
-      {
-        role: 'user',
-        content: [
-          { type: 'input_text', text: x.prompt },
-          { type: 'input_image', image_url: x.foto },
-        ],
-      },
-    ],
-    tools: [comExtras ? { type: 'image_generation', size: x.tamanho, quality: x.qualidade, input_fidelity: 'high', output_format: 'jpeg' } : { type: 'image_generation' }],
-    ...(comExtras ? { tool_choice: { type: 'image_generation' } } : {}),
-  })
-  const c = await responder(x, rota, (e) => x.http({ url: x.base + rota, method: 'POST', headers: auth(x.chave), json: corpo(e) }), true)
+  const daFerramenta = { size: x.tamanho, quality: x.qualidade, input_fidelity: 'high', output_format: 'jpeg' }
+  const corpo = (ativos) => {
+    const ferramenta = { type: 'image_generation' }
+    for (const p of ativos) if (p in daFerramenta) ferramenta[p] = daFerramenta[p]
+    return {
+      model: x.modelo,
+      input: [
+        {
+          role: 'user',
+          content: [
+            { type: 'input_text', text: x.prompt },
+            { type: 'input_image', image_url: x.foto },
+          ],
+        },
+      ],
+      tools: [ferramenta],
+      ...(ativos.includes('tool_choice') ? { tool_choice: { type: 'image_generation' } } : {}),
+    }
+  }
+  const c = await responder(x, rota, (a) => x.http({ url: x.base + rota, method: 'POST', headers: auth(x.chave), json: corpo(a) }), [...Object.keys(daFerramenta), 'tool_choice'])
   const item = (c.output || []).find((o) => o && o.type === 'image_generation_call' && o.result)
   const img = item ? await imagemDe(item.result, x.http) : null
   if (!img) throw semImagem(textoDeResponses(c))
@@ -448,7 +531,7 @@ export function imagemDoChat(c) {
 
 async function pedirChat(x) {
   const rota = '/chat/completions'
-  const corpo = (comExtras) => ({
+  const corpo = (ativos) => ({
     model: x.modelo,
     messages: [
       {
@@ -459,9 +542,9 @@ async function pedirChat(x) {
         ],
       },
     ],
-    ...(comExtras ? { modalities: ['image', 'text'] } : {}),
+    ...(ativos.includes('modalities') ? { modalities: ['image', 'text'] } : {}),
   })
-  const c = await responder(x, rota, (e) => x.http({ url: x.base + rota, method: 'POST', headers: auth(x.chave), json: corpo(e) }), true)
+  const c = await responder(x, rota, (a) => x.http({ url: x.base + rota, method: 'POST', headers: auth(x.chave), json: corpo(a) }), ['modalities'])
   const { valor, texto } = imagemDoChat(c)
   const img = valor ? await imagemDe(valor, x.http) : null
   if (!img) throw semImagem(texto)
@@ -475,7 +558,7 @@ async function pedirGemini(x) {
     contents: [{ role: 'user', parts: [{ text: x.prompt }, { inlineData: { mimeType: mime, data: base64 } }] }],
     generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
   }
-  const c = await responder(x, rota, () => x.http({ url: x.base + rota, method: 'POST', headers: { 'x-goog-api-key': x.chave }, json: corpo }), false)
+  const c = await responder(x, rota, () => x.http({ url: x.base + rota, method: 'POST', headers: { 'x-goog-api-key': x.chave }, json: corpo }))
   const partes = c?.candidates?.[0]?.content?.parts || []
   const p = partes.find((q) => q && (q.inlineData || q.inline_data))
   if (!p) {
@@ -535,7 +618,37 @@ export async function gerarImagem({ conexao, prompt, foto, proporcao, http }) {
   }
 }
 
-/** Confere a chave e lista os modelos do serviço. Retorna { modelos, imagem } (os de imagem primeiro na tela). */
+// modelos cujo serviço de origem sempre recusa pedido sem texto (dá para consultar sem gerar)
+const SONDAVEL = /^(gpt-image|chatgpt-image|dall-?e)/i
+
+/**
+ * Consulta grátis se a chave pode gerar imagem: manda um pedido de imagem SEM TEXTO e com tamanho
+ * inválido, que o serviço recusa sem gerar nem cobrar. Só a resposta clara conta: 'bloqueada' (a loja
+ * desligou imagem no pacote), 'sem-modelo' (modelo de imagem fora do plano) ou 'verificar' (OpenAI pede
+ * verificar a organização). Qualquer outra resposta (ex.: "prompt is required") volta '': não dá para
+ * afirmar nada.
+ */
+async function sondarImagem(p, modelo) {
+  try {
+    // texto vazio e tamanho inválido: dois motivos para recusar antes de gerar (o new-api, por exemplo,
+    // não confere o texto e repassa o pedido para trás)
+    const r = await p.http({ url: p.base + '/images/generations', method: 'POST', headers: auth(p.chave), json: { model: modelo, prompt: '', size: '1x1' }, tempo: 20000 })
+    if (r.status >= 200 && r.status < 300) return ''
+    const c = lerCorpo(r)
+    const msg = mensagemDe(c)
+    if (SEM_IMAGEM_NO_PACOTE.test(msg)) return 'bloqueada'
+    if (SEM_MODELO.test(msg) || String((c && c.error && c.error.code) || '') === 'model_not_found') return 'sem-modelo'
+    if (VERIFICAR_ORGANIZACAO.test(msg)) return 'verificar'
+    return ''
+  } catch (e) {
+    return ''
+  }
+}
+
+/**
+ * Confere a chave e lista os modelos do serviço. Retorna { modelos, imagem, permissaoImagem, modeloSondado }
+ * (os de imagem primeiro na tela; permissaoImagem: 'bloqueada' | 'sem-modelo' | 'verificar' | '').
+ */
 export async function testarConexao({ conexao, http }) {
   const p = prepararConexao(conexao, http)
   try {
@@ -554,7 +667,11 @@ export async function testarConexao({ conexao, http }) {
     const lista = Array.isArray(c.data) ? c.data : Array.isArray(c.models) ? c.models : Array.isArray(c) ? c : null
     if (r.status < 200 || r.status >= 300 || !lista) throw erroHttp(r.status, c, { rota, modelo: '' })
     const modelos = [...new Set(lista.map((m) => String((m && typeof m === 'object' ? m.id || m.name : m) || '')).filter(Boolean))].sort()
-    return { modelos, imagem: modelos.filter(modeloDeImagem) }
+    const imagem = modelos.filter(modeloDeImagem)
+    const escolhido = String(p.con.modelo || '').trim()
+    const modeloSondado = [escolhido, ...imagem].find((m) => imagem.includes(m) && SONDAVEL.test(m)) || ''
+    const permissaoImagem = modeloSondado ? await sondarImagem(p, modeloSondado) : ''
+    return { modelos, imagem, permissaoImagem, modeloSondado }
   } catch (e) {
     if (e && e.rede) throw new Error(mensagemRede(e, p.host))
     throw e
