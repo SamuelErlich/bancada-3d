@@ -147,9 +147,16 @@ export function tamanhoPara(proporcao) {
   return '1024x1024'
 }
 
-export function ordemDosJeitos(metodo, modelo) {
+/**
+ * Ordem dos jeitos de pedir a imagem. loja = endereço que não é o oficial da OpenAI (gateway/loja de chave).
+ * Loja com gpt-image vai primeiro por /responses em fluxo: a loja repassa os avisos de andamento na hora e o
+ * Cloudflare dela não corta a conexão parada em 100 s (no /images/edits ela só manda algo quando a imagem
+ * fica pronta). Se a loja recusar logo de cara, cai na edição de imagem.
+ */
+export function ordemDosJeitos(metodo, modelo, loja = false) {
   if (metodo === 'edits' || metodo === 'responses' || metodo === 'chat') return [metodo]
-  return modeloDeImagem(modelo) ? ['edits', 'chat'] : ['responses', 'chat']
+  if (!modeloDeImagem(modelo)) return ['responses', 'chat']
+  return loja && ehGptImage(modelo) ? ['responses', 'edits', 'chat'] : ['edits', 'chat']
 }
 
 function servicoSalvo(ia) {
@@ -323,6 +330,8 @@ function erroHttp(status, c, x) {
   let texto
   let semModelo = false
   let semPermissao = false
+  let semSaldo = false
+  let chaveRuim = false
   if (status === 524 || (ehPagina(c) && /\b524\b|timeout occurred/i.test(c._texto))) {
     // Cloudflare na frente da loja corta a conexão parada por 100 s; a loja continua e cobra
     texto = 'A loja demorou mais de 100 segundos para responder e a conexão foi cortada no caminho (erro 524). A imagem pode ter sido gerada e cobrada mesmo assim: confira o saldo antes de tentar de novo. Se repetir, use a qualidade Média em Configurações → Avançado (fica mais rápida).'
@@ -338,12 +347,16 @@ function erroHttp(status, c, x) {
   } else if (x.modelo && (SEM_MODELO.test(msg) || codigo === 'model_not_found')) {
     texto = `O serviço não tem o modelo “${x.modelo}” disponível para a sua chave.${det}`
     semModelo = true
-  } else if (SEM_SALDO.test(msg) || codigo === 'insufficient_quota') texto = `Sem saldo na chave do serviço. Confira a sua conta.${det}`
-  else if (VERIFICAR_ORGANIZACAO.test(msg)) {
+  } else if (SEM_SALDO.test(msg) || codigo === 'insufficient_quota') {
+    texto = `Sem saldo na chave do serviço. Confira a sua conta.${det}`
+    semSaldo = true
+  } else if (VERIFICAR_ORGANIZACAO.test(msg)) {
     texto = 'A OpenAI pede para verificar a sua organização antes de usar este modelo de imagem: entre em platform.openai.com → Settings → Organization → General e toque em “Verify Organization”. Depois de verificar, a liberação pode levar uns 15 minutos.'
     semPermissao = true
-  } else if (status === 401 || (status === 403 && CHAVE_RUIM.test(msg))) texto = `A chave foi recusada pelo serviço. Confira se ela está certa, ativa e com saldo.${det}`
-  else if (status === 403) {
+  } else if (status === 401 || (status === 403 && CHAVE_RUIM.test(msg))) {
+    texto = `A chave foi recusada pelo serviço. Confira se ela está certa, ativa e com saldo.${det}`
+    chaveRuim = true
+  } else if (status === 403) {
     texto = `A sua chave não tem permissão para este pedido no serviço. Confira com a loja ou no painel do serviço se o seu plano inclui este recurso.${det}`
     semPermissao = true
   } else if (status === 402) texto = `Sem saldo no serviço. Confira a sua conta.${det}`
@@ -361,6 +374,8 @@ function erroHttp(status, c, x) {
   const e = new Error(texto)
   e.status = status
   e.trocarJeito = !semModelo && !semPermissao && ([404, 405, 415, 501].includes(status) || ((status === 400 || status === 422 || status < 300) && RECUSA_DE_ROTA.test(msg)))
+  // recusado na hora, antes de gerar (nada foi cobrado): dá para tentar outro jeito sem pagar duas vezes
+  e.recusaRapida = [400, 403, 404, 405, 415, 422, 501].includes(status) && !semModelo && !semSaldo && !chaveRuim
   return e
 }
 
@@ -479,9 +494,14 @@ function textoDeResponses(c) {
 
 async function pedirResponses(x) {
   const rota = '/responses'
-  const daFerramenta = { size: x.tamanho, quality: x.qualidade, input_fidelity: 'high', output_format: 'jpeg' }
+  // em fluxo (stream) com 2 prévias: os avisos de andamento vão chegando e a conexão não fica parada.
+  // Modelo de imagem (gpt-image-2) vai como modelo e na ferramenta (lojas tipo sub2api trocam por um
+  // modelo de texto com a ferramenta de imagem).
+  const imagemNoModelo = modeloDeImagem(x.modelo)
+  const daFerramenta = { size: x.tamanho, quality: x.qualidade, input_fidelity: 'high', output_format: 'jpeg', partial_images: 2 }
   const corpo = (ativos) => {
     const ferramenta = { type: 'image_generation' }
+    if (imagemNoModelo) ferramenta.model = x.modelo
     for (const p of ativos) if (p in daFerramenta) ferramenta[p] = daFerramenta[p]
     return {
       model: x.modelo,
@@ -496,11 +516,14 @@ async function pedirResponses(x) {
       ],
       tools: [ferramenta],
       ...(ativos.includes('tool_choice') ? { tool_choice: { type: 'image_generation' } } : {}),
+      ...(ativos.includes('stream') ? { stream: true } : {}),
     }
   }
-  const c = await responder(x, rota, (a) => x.http({ url: x.base + rota, method: 'POST', headers: auth(x.chave), json: corpo(a) }), [...Object.keys(daFerramenta), 'tool_choice'])
+  const c = await responder(x, rota, (a) => x.http({ url: x.base + rota, method: 'POST', headers: auth(x.chave), json: corpo(a) }), [...Object.keys(daFerramenta), 'tool_choice', 'stream'])
   const item = (c.output || []).find((o) => o && o.type === 'image_generation_call' && o.result)
-  const img = item ? await imagemDe(item.result, x.http) : null
+  const pronta = Array.isArray(c.data) && c.data[0] ? c.data[0].b64_json || c.data[0].url : null
+  const bruto = item ? item.result : pronta
+  const img = bruto ? await imagemDe(bruto, x.http) : null
   if (!img) throw semImagem(textoDeResponses(c))
   return img
 }
@@ -594,13 +617,16 @@ export async function gerarImagem({ conexao, prompt, foto, proporcao, http }) {
   const x = { base: p.base, chave: p.chave, modelo, prompt: prompt || montarPedido(''), foto, tamanho: tamanhoPara(proporcao), qualidade: p.con.qualidade || 'high', http: p.http }
   try {
     if (p.servico === 'gemini') return { dataUrl: await pedirGemini(x), metodo: 'gemini' }
-    const ordem = ordemDosJeitos(p.con.metodo, modelo)
+    const loja = p.base !== servicoDe('openai').baseUrl
+    const ordem = ordemDosJeitos(p.con.metodo, modelo, loja)
     let ultimo = null
     for (const jeito of ordem) {
       try {
         return { dataUrl: await JEITOS[jeito](x), metodo: jeito }
       } catch (e) {
-        if (!e.trocarJeito) throw e
+        // modelo de imagem recusado no /responses antes de gerar: tenta a edição de imagem
+        const recusouAntes = jeito === 'responses' && modeloDeImagem(modelo) && e.recusaRapida
+        if (!e.trocarJeito && !recusouAntes) throw e
         ultimo = e
       }
     }

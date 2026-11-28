@@ -50,6 +50,11 @@ assert.ok(!modeloDeImagem('gpt-6-sol') && !modeloDeImagem('claude-sonnet-5'))
 assert.deepEqual(ordemDosJeitos('auto', 'gpt-image-1'), ['edits', 'chat'])
 assert.deepEqual(ordemDosJeitos('auto', 'gpt-6-sol'), ['responses', 'chat'])
 assert.deepEqual(ordemDosJeitos('chat', 'gpt-image-1'), ['chat'])
+// loja (gateway) com gpt-image: /responses em fluxo primeiro; oficial e dall-e seguem pela edição
+assert.deepEqual(ordemDosJeitos('auto', 'gpt-image-2', true), ['responses', 'edits', 'chat'])
+assert.deepEqual(ordemDosJeitos('auto', 'gpt-image-2', false), ['edits', 'chat'])
+assert.deepEqual(ordemDosJeitos('auto', 'dall-e-3', true), ['edits', 'chat'])
+assert.deepEqual(ordemDosJeitos('auto', 'gpt-6-sol', true), ['responses', 'chat'])
 assert.equal(tamanhoPara(3 / 4), '1024x1536')
 assert.equal(tamanhoPara(4 / 3), '1536x1024')
 assert.equal(tamanhoPara(1), '1024x1024')
@@ -109,7 +114,7 @@ async function erroDe(promessa) {
 // 1) Modelo de imagem: /images/edits (multipart), foto em pé → 1024x1536, qualidade alta, fidelidade alta
 {
   const { http, pedidos } = falso([{ corpo: { data: [{ b64_json: JPG }] } }])
-  const r = await gerarImagem({ conexao: conexao(), prompt: montarPedido(PROMPT_PADRAO, 'Polvo'), foto: FOTO, proporcao: 0.75, http })
+  const r = await gerarImagem({ conexao: conexao({ metodo: 'edits' }), prompt: montarPedido(PROMPT_PADRAO, 'Polvo'), foto: FOTO, proporcao: 0.75, http })
   assert.equal(r.metodo, 'edits')
   assert.ok(r.dataUrl.startsWith('data:image/jpeg;base64,/9j/'))
   const q = pedidos[0]
@@ -131,7 +136,7 @@ async function erroDe(promessa) {
 // 2) Serviço recusa um parâmetro opcional: repete sem ele e mantém os outros (qualidade, tamanho e fluxo)
 {
   const { http, pedidos } = falso([{ status: 400, corpo: { error: { message: "Unknown parameter: 'input_fidelity'." } } }, { corpo: { data: [{ b64_json: PNG }] } }])
-  const r = await gerarImagem({ conexao: conexao(), foto: FOTO, proporcao: 1, http })
+  const r = await gerarImagem({ conexao: conexao({ metodo: 'edits' }), foto: FOTO, proporcao: 1, http })
   assert.ok(r.dataUrl.startsWith('data:image/png;base64,'))
   assert.equal(pedidos.length, 2)
   assert.ok(!campo(pedidos[1], 'input_fidelity') && campo(pedidos[1], 'image'))
@@ -142,7 +147,7 @@ async function erroDe(promessa) {
 // 2b) Serviço não aceita fluxo: tira só o fluxo (e as prévias)
 {
   const { http, pedidos } = falso([{ status: 400, corpo: { error: { message: 'stream is not supported for this model' } } }, { corpo: { data: [{ b64_json: PNG }] } }])
-  await gerarImagem({ conexao: conexao(), foto: FOTO, proporcao: 1, http })
+  await gerarImagem({ conexao: conexao({ metodo: 'edits' }), foto: FOTO, proporcao: 1, http })
   assert.ok(!campo(pedidos[1], 'stream') && !campo(pedidos[1], 'partial_images'))
   assert.equal(campo(pedidos[1], 'quality').valor, 'high')
 }
@@ -150,7 +155,7 @@ async function erroDe(promessa) {
 {
   const recusa = () => ({ status: 400, corpo: { error: { message: 'Unrecognized request argument supplied' } } })
   const { http, pedidos } = falso([recusa(), recusa(), { corpo: { data: [{ b64_json: PNG }] } }])
-  await gerarImagem({ conexao: conexao(), foto: FOTO, proporcao: 1, http })
+  await gerarImagem({ conexao: conexao({ metodo: 'edits' }), foto: FOTO, proporcao: 1, http })
   assert.equal(pedidos.length, 3)
   assert.ok(!campo(pedidos[1], 'quality') && campo(pedidos[1], 'stream'))
   assert.ok(!campo(pedidos[2], 'quality') && !campo(pedidos[2], 'stream') && campo(pedidos[2], 'image'))
@@ -170,22 +175,22 @@ async function erroDe(promessa) {
     '',
   ].join('\n')
   const { http } = falso([{ tipo: 'text/event-stream', corpo: sse }])
-  const r = await gerarImagem({ conexao: conexao({ modelo: 'gpt-image-2' }), foto: FOTO, http })
+  const r = await gerarImagem({ conexao: conexao({ modelo: 'gpt-image-2', metodo: 'edits' }), foto: FOTO, http })
   assert.equal(r.dataUrl, 'data:image/jpeg;base64,' + JPG, 'usa a imagem pronta, não a prévia')
   // gateway que converte a resposta em um evento só (image_generation.completed)
   const g = falso([{ tipo: 'text/event-stream; charset=utf-8', corpo: 'data: {"type":"image_generation.completed","b64_json":"' + PNG + '"}\n\ndata: [DONE]\n\n' }])
-  assert.equal((await gerarImagem({ conexao: conexao(), foto: FOTO, http: g.http })).dataUrl, 'data:image/png;base64,' + PNG)
+  assert.equal((await gerarImagem({ conexao: conexao({ metodo: 'edits' }), foto: FOTO, http: g.http })).dataUrl, 'data:image/png;base64,' + PNG)
 }
 // 2e) Fluxo cortado antes da imagem ficar pronta: avisa (pode ter cobrado) e não tenta outro jeito
 {
   const sse = 'event: image_edit.partial_image\ndata: {"type":"image_edit.partial_image","b64_json":"' + PNG + '"}\n\n'
   const { http, pedidos } = falso([{ tipo: 'text/event-stream', corpo: sse }])
-  const e = await erroDe(gerarImagem({ conexao: conexao({ modelo: 'gpt-image-2' }), foto: FOTO, http }))
+  const e = await erroDe(gerarImagem({ conexao: conexao({ modelo: 'gpt-image-2', metodo: 'edits' }), foto: FOTO, http }))
   assert.ok(e.message.includes('terminou antes'), e.message)
   assert.equal(pedidos.length, 1)
   // evento de erro no meio do fluxo
   const f = falso([{ tipo: 'text/event-stream', corpo: 'data: {"type":"error","error":{"message":"upstream image stream returned error event"}}\n\n' }])
-  const ef = await erroDe(gerarImagem({ conexao: conexao(), foto: FOTO, http: f.http }))
+  const ef = await erroDe(gerarImagem({ conexao: conexao({ metodo: 'edits' }), foto: FOTO, http: f.http }))
   assert.ok(ef.message.includes('upstream image stream returned error event'), ef.message)
   assert.equal(f.pedidos.length, 1)
 }
@@ -266,7 +271,7 @@ async function erroDe(promessa) {
     { corpo: { data: [{ url: 'https://cdn.loja.com/img/123.png' }] } },
     { tipo: 'image/png', corpo: PNG },
   ])
-  const r = await gerarImagem({ conexao: conexao(), foto: FOTO, http })
+  const r = await gerarImagem({ conexao: conexao({ metodo: 'edits' }), foto: FOTO, http })
   assert.equal(r.dataUrl, 'data:image/png;base64,' + PNG)
   assert.equal(pedidos[1].url, 'https://cdn.loja.com/img/123.png')
   assert.equal(pedidos[1].binario, true)
@@ -317,11 +322,11 @@ assert.ok((await erroDe(gerarImagem({ conexao: conexao(), foto: null, http: fals
   const recusa = () => ({ status: 403, corpo: { error: { type: 'permission_error', message: 'Image generation is not enabled for this group' } } })
   // modelo de imagem recusado: o pacote inteiro está sem imagem
   {
-    const { http, pedidos } = falso([recusa()])
+    const { http, pedidos } = falso([recusa(), recusa()])
     const e = await erroDe(gerarImagem({ conexao: conexao({ modelo: 'gpt-image-2' }), foto: FOTO, http }))
     assert.ok(!e.message.includes('chave foi recusada'), e.message)
     assert.ok(e.message.includes('não tem geração de imagem liberada') && e.message.includes('loja'), e.message)
-    assert.equal(pedidos.length, 1)
+    assert.deepEqual(pedidos.map((q) => q.url.split('/v1')[1]), ['/responses', '/images/edits'])
   }
   // modelo de texto recusado (caso do usuário: gpt-6.2-sol): a loja libera só os modelos de imagem
   {
@@ -340,7 +345,7 @@ assert.ok((await erroDe(gerarImagem({ conexao: conexao(), foto: null, http: fals
 // 16) Outros 403: falta de permissão (não é chave errada), organização sem verificação na OpenAI, chave expirada
 {
   const a = falso([{ status: 403, corpo: { error: { type: 'permission_error', message: 'Forbidden: this API key cannot access this endpoint' } } }])
-  const ea = await erroDe(gerarImagem({ conexao: conexao(), foto: FOTO, http: a.http }))
+  const ea = await erroDe(gerarImagem({ conexao: conexao({ metodo: 'edits' }), foto: FOTO, http: a.http }))
   assert.ok(ea.message.startsWith('A sua chave não tem permissão'), ea.message)
   assert.equal(a.pedidos.length, 1)
   const o = falso([{ status: 403, corpo: { error: { message: 'Your organization must be verified to use the model `gpt-image-1`. Please go to: https://platform.openai.com/settings/organization/general and click on Verify Organization.' } } }])
@@ -359,6 +364,83 @@ assert.ok((await erroDe(gerarImagem({ conexao: conexao(), foto: null, http: fals
   const { http } = falso([{ status: 400, corpo: { error: { type: 'invalid_request_error', message: 'images endpoint requires an image model, got "gpt-6.2-sol"' } } }])
   const e = await erroDe(gerarImagem({ conexao: conexao({ modelo: 'gpt-6.2-sol', metodo: 'edits' }), foto: FOTO, http }))
   assert.ok(e.message.includes('só aceita modelo de imagem'), e.message)
+}
+
+// 18) Loja com gpt-image: vai primeiro por /responses EM FLUXO (a loja repassa os avisos de andamento na
+//     hora e o Cloudflare dela não corta em 100 s). O modelo de imagem vai como modelo e na ferramenta.
+{
+  const sse = [
+    'event: response.created',
+    'data: {"type":"response.created","response":{"id":"resp_1","status":"in_progress","output":[]}}',
+    '',
+    'event: response.image_generation_call.partial_image',
+    'data: {"type":"response.image_generation_call.partial_image","partial_image_index":0,"partial_image_b64":"' + PNG + '"}',
+    '',
+    'event: response.output_item.done',
+    'data: {"type":"response.output_item.done","item":{"type":"image_generation_call","status":"completed","result":"' + JPG + '"}}',
+    '',
+    'event: response.completed',
+    'data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","output":[{"type":"image_generation_call","result":"' + JPG + '"}]}}',
+    '',
+  ].join('\n')
+  const { http, pedidos } = falso([{ tipo: 'text/event-stream', corpo: sse }])
+  const r = await gerarImagem({ conexao: conexao({ modelo: 'gpt-image-2' }), foto: FOTO, proporcao: 0.75, http })
+  assert.equal(r.metodo, 'responses')
+  assert.equal(r.dataUrl, 'data:image/jpeg;base64,' + JPG, 'imagem pronta, não a prévia')
+  assert.equal(pedidos.length, 1)
+  const q = pedidos[0]
+  assert.equal(q.url, 'https://gpt.teamsoclo.site/v1/responses')
+  assert.equal(q.json.model, 'gpt-image-2')
+  assert.equal(q.json.stream, true)
+  assert.deepEqual(q.json.tools[0], { type: 'image_generation', model: 'gpt-image-2', size: '1024x1536', quality: 'high', input_fidelity: 'high', output_format: 'jpeg', partial_images: 2 })
+  assert.deepEqual(q.json.tool_choice, { type: 'image_generation' })
+  assert.equal(q.json.input[0].content[1].image_url, FOTO)
+  // só o response.completed (sem output_item.done) também serve
+  const so = falso([{ tipo: 'text/event-stream', corpo: 'data: {"type":"response.completed","response":{"output":[{"type":"image_generation_call","result":"' + PNG + '"}]}}\n\n' }])
+  assert.equal((await gerarImagem({ conexao: conexao({ modelo: 'gpt-image-2' }), foto: FOTO, http: so.http })).dataUrl, 'data:image/png;base64,' + PNG)
+  // na OpenAI oficial continua pela edição de imagem
+  const of = falso([{ corpo: { data: [{ b64_json: PNG }] } }])
+  await gerarImagem({ conexao: conexao({ baseUrl: '', modelo: 'gpt-image-1' }), foto: FOTO, http: of.http })
+  assert.equal(of.pedidos[0].url, 'https://api.openai.com/v1/images/edits')
+}
+// 19) Loja recusa o modelo de imagem no /responses logo de cara (antes de gerar): cai na edição de imagem
+{
+  for (const recusa of [
+    { status: 400, corpo: { error: { type: 'invalid_request_error', message: '/v1/responses image_generation requests require a Responses-capable text model; image-only model "gpt-image-2" is not allowed' } } },
+    { status: 403, corpo: { error: { type: 'permission_error', message: 'Image generation is not enabled for this group' } } },
+    { status: 404, corpo: { error: { message: 'Invalid URL (POST /v1/responses)' } } },
+    { status: 400, corpo: { error: { message: 'The model gpt-image-2 is not supported with the Responses API' } } },
+  ]) {
+    const { http, pedidos } = falso([recusa, { corpo: { data: [{ b64_json: JPG }] } }])
+    const r = await gerarImagem({ conexao: conexao({ modelo: 'gpt-image-2' }), foto: FOTO, http })
+    assert.equal(r.metodo, 'edits', recusa.corpo.error.message)
+    assert.equal(pedidos[1].url, 'https://gpt.teamsoclo.site/v1/images/edits')
+  }
+}
+// 20) /responses começou e caiu (corte, 524, demora ou sem saldo): NÃO tenta de novo pela edição (cobraria duas vezes)
+{
+  for (const resposta of [
+    { tipo: 'text/event-stream', corpo: 'data: {"type":"response.created","response":{"status":"in_progress"}}\n\n' },
+    { status: 524, tipo: 'text/html', corpo: '<!DOCTYPE html><html><title>524: A timeout occurred</title></html>' },
+    { rede: 'tempo' },
+    { status: 429, corpo: { error: { message: 'Rate limit reached' } } },
+    { status: 403, corpo: { error: { message: '用户额度不足' } } },
+    { status: 503, corpo: { error: { message: 'upstream error' } } },
+  ]) {
+    const { http, pedidos } = falso([resposta])
+    await erroDe(gerarImagem({ conexao: conexao({ modelo: 'gpt-image-2' }), foto: FOTO, http }))
+    assert.equal(pedidos.length, 1, JSON.stringify(resposta).slice(0, 60))
+  }
+}
+// 21) /responses não aceita o fluxo: repete sem fluxo e sem prévias, mantendo o resto
+{
+  const { http, pedidos } = falso([{ status: 400, corpo: { error: { message: "Unknown parameter: 'stream'." } } }, { corpo: { output: [{ type: 'image_generation_call', result: PNG }] } }])
+  const r = await gerarImagem({ conexao: conexao({ modelo: 'gpt-image-2' }), foto: FOTO, http })
+  assert.equal(r.metodo, 'responses')
+  assert.equal(pedidos[1].json.stream, undefined)
+  assert.equal(pedidos[1].json.tools[0].partial_images, undefined)
+  assert.equal(pedidos[1].json.tools[0].quality, 'high')
+  assert.equal(pedidos[1].json.tools[0].model, 'gpt-image-2')
 }
 
 // ---------- Salvar e testar (lista de modelos) ----------
@@ -473,7 +555,7 @@ assert.ok((await erroDe(gerarImagem({ conexao: conexao(), foto: null, http: fals
       return { status: 200, headers: { 'content-type': 'application/json' }, data: { data: [{ b64_json: JPG }] } }
     },
   })
-  const g = await gerarImagem({ conexao: conexao(), foto: FOTO, proporcao: 1, http: fim })
+  const g = await gerarImagem({ conexao: conexao({ metodo: 'edits' }), foto: FOTO, proporcao: 1, http: fim })
   assert.ok(g.dataUrl.startsWith('data:image/jpeg;base64,'))
   const ultimo = chamadas[chamadas.length - 1]
   assert.equal(ultimo.url, 'https://gpt.teamsoclo.site/v1/images/edits')
